@@ -82,3 +82,34 @@ def test_sentinels_created(tmp_path):
     before = (manual / "_sentinel.csv").read_text(encoding="utf-8")
     ensure_sentinels(bronze, manual)
     assert (manual / "_sentinel.csv").read_text(encoding="utf-8") == before
+
+
+def test_no_temp_file_left_after_write(tmp_path):
+    path = write_bronze(tmp_path, "youtube", "videos.list", {"id": "abc"}, {"v": 1}, OBSERVED)
+    assert sorted(p.name for p in path.parent.iterdir()) == [path.name]
+
+
+def test_failed_write_leaves_nothing_and_retry_succeeds(tmp_path, monkeypatch):
+    import bscode_radar.bronze as bronze
+
+    def boom(fd):
+        raise OSError("disk full")
+
+    with monkeypatch.context() as m:
+        m.setattr(bronze.os, "fsync", boom)
+        with pytest.raises(OSError):
+            write_bronze(tmp_path, "youtube", "videos.list", {"id": "abc"}, {"v": 1}, OBSERVED)
+    day_dir = tmp_path / "youtube" / "2026-11-24"
+    assert list(day_dir.iterdir()) == []
+    path = write_bronze(tmp_path, "youtube", "videos.list", {"id": "abc"}, {"v": 1}, OBSERVED)
+    assert json.loads(path.read_text(encoding="utf-8"))["payload"] == {"v": 1}
+
+
+def test_publish_never_clobbers_existing_file(tmp_path):
+    from bscode_radar.bronze import _write_envelope
+
+    target = tmp_path / "x.json"
+    target.write_text("original", encoding="utf-8")
+    _write_envelope(target, {"a": 1})
+    assert target.read_text(encoding="utf-8") == "original"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["x.json"]

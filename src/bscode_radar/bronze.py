@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -31,8 +32,25 @@ def _utc(value: datetime) -> datetime:
 
 
 def _write_envelope(path: Path, envelope: dict) -> None:
+    """Atomically publish `path` without clobbering an existing file.
+
+    Serialize first, write a same-directory temp file (never `*.json`, so globs ignore it),
+    fsync, then hard-link it to the final name; the link fails if the final file exists.
+    """
+    data = json.dumps(envelope, ensure_ascii=False, indent=2).encode("utf-8")
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(envelope, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp = path.parent / f".{path.name}.{os.getpid()}.tmp"
+    try:
+        with open(tmp, "wb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        try:
+            os.link(tmp, path)
+        except FileExistsError:
+            pass  # another writer won the race; the existing file is complete
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def write_bronze(
