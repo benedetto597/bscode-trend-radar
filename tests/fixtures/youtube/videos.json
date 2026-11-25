@@ -1,0 +1,15 @@
+{
+  "kind": "youtube#videoListResponse",
+  "items": [
+    {"kind": "youtube#video", "id": "srVid0000001",
+     "snippet": {"publishedAt": "2026-11-20T10:00:00Z", "channelId": "UCfake000000000000000C",
+                 "title": "Fake search hit one"},
+     "contentDetails": {"duration": "PT8M"},
+     "statistics": {"viewCount": "40000", "likeCount": "1500", "commentCount": "40"}},
+    {"kind": "youtube#video", "id": "srVid0000002",
+     "snippet": {"publishedAt": "2026-11-21T10:00:00Z", "channelId": "UCfake000000000000000D",
+                 "title": "Fake search hit two"},
+     "contentDetails": {"duration": "PT12M"},
+     "statistics": {"viewCount": "30000", "likeCount": "900", "commentCount": "25"}}
+  ]
+}

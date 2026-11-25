@@ -1,0 +1,53 @@
+# Discovery seeds for the trend radar. Edgar reviews and edits these.
+# YouTube seeds are search queries per language; GitHub seeds are search qualifiers.
+youtube:
+  es:
+    # educacion: animated algorithm / CS explainers
+    - explicación algoritmos animados
+    - cómo funciona un transformer explicado
+    - estructuras de datos animadas
+    - visualización de algoritmos de ordenamiento
+    - matemáticas para programadores animadas
+    # lyrics: lyrics rendered as code
+    - letra en código
+    - canción hecha con código
+    - letra animada programación
+    - visualizador de música con código
+    # productos: gift / web products
+    - regalo web san valentín
+    - página web de regalo personalizada
+    - regalo programador original
+    - idea de regalo con código
+    # repos: open source tooling
+    - alternativa open source a
+    - herramientas open source autoalojadas
+    - mejores repositorios de github
+    - proyecto open source para aprender
+  en:
+    - how transformers work
+    - algorithms visualized
+    - data structures animated
+    - sorting algorithms explained visually
+    - math for programmers animated
+    - lyrics as code
+    - song built with code
+    - animated lyrics programming
+    - music visualizer made with code
+    - valentine's day web gift
+    - personalized website gift
+    - gift for programmers
+    - open source alternative to
+    - best self-hosted apps
+    - trending github repositories
+    - open source project to learn from
+github:
+  - topic:self-hosted
+  - topic:open-source-alternative
+  - topic:manim
+  - topic:algorithm-visualization
+  - topic:data-visualization
+  - topic:creative-coding
+  - topic:generative-art
+  - topic:developer-tools
+  - topic:homelab
+  - topic:awesome-list

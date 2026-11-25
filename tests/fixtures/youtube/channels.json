@@ -1,0 +1,13 @@
+{
+  "kind": "youtube#channelListResponse",
+  "items": [
+    {"kind": "youtube#channel", "id": "UCfake000000000000000A",
+     "statistics": {"viewCount": "9000000", "subscriberCount": "52000", "videoCount": "210"}},
+    {"kind": "youtube#channel", "id": "UCfake000000000000000B",
+     "statistics": {"viewCount": "700000", "subscriberCount": "8000", "videoCount": "60"}},
+    {"kind": "youtube#channel", "id": "UCfake000000000000000C",
+     "statistics": {"viewCount": "120000", "subscriberCount": "1500", "videoCount": "25"}},
+    {"kind": "youtube#channel", "id": "UCfake000000000000000D",
+     "statistics": {"viewCount": "50000", "subscriberCount": "900", "videoCount": "12"}}
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "kind": "youtube#videoListResponse",
+  "items": [
+    {"kind": "youtube#video", "id": "mpVid0000001",
+     "snippet": {"publishedAt": "2026-11-22T10:00:00Z", "channelId": "UCfake000000000000000A",
+                 "title": "Fake popular video one", "categoryId": "28"},
+     "contentDetails": {"duration": "PT10M5S"},
+     "statistics": {"viewCount": "120000", "likeCount": "5000", "commentCount": "300"}},
+    {"kind": "youtube#video", "id": "mpVid0000002",
+     "snippet": {"publishedAt": "2026-11-23T09:00:00Z", "channelId": "UCfake000000000000000B",
+                 "title": "Fake popular video two", "categoryId": "28"},
+     "contentDetails": {"duration": "PT3M"},
+     "statistics": {"viewCount": "80000", "likeCount": "2500", "commentCount": "90"}}
+  ],
+  "pageInfo": {"totalResults": 2, "resultsPerPage": 50}
+}
