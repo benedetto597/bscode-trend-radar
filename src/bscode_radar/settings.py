@@ -79,7 +79,15 @@ def _gh_auth_token() -> str | None:
 
 def _int(env: Mapping[str, str], name: str, default: int) -> int:
     raw = (env.get(name) or "").strip()
-    return int(raw) if raw else default
+    if not raw:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        raise ValueError(f"{name} must be a positive integer, got {raw!r}") from None
+    if value <= 0:
+        raise ValueError(f"{name} must be a positive integer, got {raw!r}")
+    return value
 
 
 def _text(env: Mapping[str, str], name: str) -> str | None:
@@ -89,7 +97,7 @@ def _text(env: Mapping[str, str], name: str) -> str | None:
 def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     if env is None:
         env = {
-            **{k: v for k, v in dotenv_values().items() if v is not None},
+            **{k: v for k, v in dotenv_values(Path.cwd() / ".env").items() if v is not None},
             **os.environ,
         }
     bscode_dir = Path(_text(env, "BSCODE_DATA_DIR") or DEFAULT_BSCODE_DATA_DIR)

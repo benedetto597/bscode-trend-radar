@@ -1,6 +1,10 @@
 import shutil
+import subprocess
 from pathlib import Path
 
+import pytest
+
+from bscode_radar import settings as settings_module
 from bscode_radar.settings import load_settings
 
 
@@ -42,15 +46,65 @@ def test_missing_keys_are_none(tmp_path: Path, monkeypatch):
     assert s.github_token is None
 
 
-def test_github_token_falls_back_to_gh(tmp_path: Path, monkeypatch):
-    import subprocess
-
+def _fake_gh(monkeypatch, result=None, exc=None, calls=None):
     monkeypatch.setattr(shutil, "which", lambda _name: "gh")
 
-    def fake_run(*args, **kwargs):
+    def fake_run(args, **kwargs):
+        if calls is not None:
+            calls.append(args)
         assert kwargs.get("check") is False
-        return subprocess.CompletedProcess(args, 0, stdout="gh-fallback\n", stderr="")
+        if exc is not None:
+            raise exc
+        return result
 
-    monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.setattr(settings_module.subprocess, "run", fake_run)
+
+
+def _done(returncode=0, stdout=""):
+    return subprocess.CompletedProcess(["gh"], returncode, stdout=stdout, stderr="")
+
+
+def test_github_token_falls_back_to_gh(tmp_path: Path, monkeypatch):
+    calls: list = []
+    _fake_gh(monkeypatch, result=_done(0, "gh-fallback\n"), calls=calls)
     s = load_settings({"BSCODE_DATA_DIR": str(tmp_path)})
     assert s.github_token == "gh-fallback"
+    assert calls == [["gh", "auth", "token"]]
+
+
+@pytest.mark.parametrize(
+    ("result", "exc"),
+    [
+        (_done(1, "tok"), None),
+        (_done(0, "  \n"), None),
+        (None, subprocess.TimeoutExpired(["gh"], 10)),
+        (None, OSError("boom")),
+    ],
+)
+def test_github_token_gh_failures_give_none(tmp_path: Path, monkeypatch, result, exc):
+    _fake_gh(monkeypatch, result=result, exc=exc)
+    s = load_settings({"BSCODE_DATA_DIR": str(tmp_path)})
+    assert s.github_token is None
+
+
+@pytest.mark.parametrize("bad", ["abc", "0", "-5", "1.5"])
+def test_invalid_int_env_rejected(tmp_path: Path, monkeypatch, bad):
+    monkeypatch.setattr(shutil, "which", lambda _name: None)
+    with pytest.raises(ValueError, match="RADAR_YT_DAILY_UNITS must be a positive integer"):
+        load_settings({"BSCODE_DATA_DIR": str(tmp_path), "RADAR_YT_DAILY_UNITS": bad})
+
+
+def test_env_none_reads_cwd_dotenv_with_os_environ_precedence(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(shutil, "which", lambda _name: None)
+    (tmp_path / ".env").write_text(
+        f"BSCODE_DATA_DIR={tmp_path}\nYOUTUBE_API_KEY=from-file\nRADAR_YT_DAILY_UNITS=10\n"
+    )
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("YOUTUBE_API_KEY", raising=False)
+    monkeypatch.delenv("BSCODE_DATA_DIR", raising=False)
+    monkeypatch.delenv("RADAR_DATA_DIR", raising=False)
+    monkeypatch.setenv("RADAR_YT_DAILY_UNITS", "99")
+    s = load_settings()
+    assert s.bscode_data_dir == tmp_path
+    assert s.youtube_api_key == "from-file"
+    assert s.youtube_daily_unit_cap == 99
