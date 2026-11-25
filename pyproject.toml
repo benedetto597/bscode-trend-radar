@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bscode-trend-radar"
+version = "0.1.0"
+description = "Trend radar pipeline: YouTube/GitHub/vidIQ trends to DuckDB/dbt to a shared SQLite ideas table"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.13"
+dependencies = [
+    "dbt-core>=1.12,<1.13",
+    "dbt-duckdb>=1.11,<1.12",
+    "duckdb",
+    "httpx",
+    "typer",
+    "jinja2",
+    "pyyaml",
+    "python-dotenv",
+    "tzdata",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "respx", "ruff"]
+
+[project.scripts]
+radar = "bscode_radar.cli:app"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
