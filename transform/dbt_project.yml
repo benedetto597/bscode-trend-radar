@@ -1,0 +1,50 @@
+name: radar
+version: "0.1.0"
+config-version: 2
+profile: radar
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+seed-paths: ["seeds"]
+target-path: "target"
+clean-targets: ["target", "logs"]
+
+flags:
+  send_anonymous_usage_stats: false
+  version_check: false
+  use_colors: false
+
+vars:
+  # Always passed by bscode_radar.warehouse.run_dbt (POSIX paths); no data lives in the repo.
+  bronze_dir: null
+  manual_dir: null
+  # Scoring weights (gold); overridden from config/scoring.yaml by run_dbt.
+  weights:
+    velocity: 0.30
+    outlier: 0.25
+    fit: 0.20
+    competition: 0.15
+    freshness: 0.10
+
+models:
+  radar:
+    # Full rebuild from bronze on every run: the purge only has to delete bronze files.
+    +materialized: table
+    staging:
+      +schema: staging
+    silver:
+      +schema: silver
+
+seeds:
+  radar:
+    +schema: seeds
+    stopwords:
+      +column_types:
+        word: varchar
+        language: varchar
+    line_keywords:
+      +column_types:
+        content_line: varchar
+        language: varchar
+        keyword: varchar
+        weight: double

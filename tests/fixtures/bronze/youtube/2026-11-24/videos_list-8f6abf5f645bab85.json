@@ -1,0 +1,60 @@
+{
+  "source": "youtube",
+  "endpoint": "videos.list",
+  "params": {
+    "part": "snippet,statistics,contentDetails",
+    "chart": "mostPopular",
+    "maxResults": 50,
+    "regionCode": "MX",
+    "videoCategoryId": "28",
+    "context_language": "es"
+  },
+  "observed_at": "2026-11-24T08:30:00+00:00",
+  "payload": {
+    "kind": "youtube#videoListResponse",
+    "items": [
+      {
+        "kind": "youtube#video",
+        "id": "mpVid0000001",
+        "snippet": {
+          "publishedAt": "2026-11-22T10:00:00Z",
+          "channelId": "UCfake000000000000000A",
+          "title": "¿Cómo funciona una Red Neuronal? Explicado fácil",
+          "tags": [
+            "Inteligencia Artificial",
+            "red neuronal"
+          ],
+          "defaultAudioLanguage": "es-419"
+        },
+        "contentDetails": {
+          "duration": "PT8M"
+        },
+        "statistics": {
+          "viewCount": "120000",
+          "likeCount": "5000",
+          "commentCount": "300"
+        }
+      },
+      {
+        "kind": "youtube#video",
+        "id": "mpVid0000002",
+        "snippet": {
+          "publishedAt": "2026-11-23T09:00:00Z",
+          "channelId": "UCfake000000000000000B",
+          "title": "Red Neuronal desde cero en Python",
+          "tags": [
+            "python"
+          ]
+        },
+        "contentDetails": {
+          "duration": "PT8M"
+        },
+        "statistics": {
+          "viewCount": "80000",
+          "likeCount": "2500",
+          "commentCount": "90"
+        }
+      }
+    ]
+  }
+}

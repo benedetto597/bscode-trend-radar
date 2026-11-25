@@ -1,0 +1,241 @@
+version: 2
+
+models:
+  - name: items
+    description: >
+      One row per item (YouTube video or GitHub repository) at its latest observation.
+
+      YouTube `language`: the primary subtag of `defaultAudioLanguage` if it is es/en, else
+      that of `defaultLanguage` if es/en, else the most recent `context_language` seen for
+      the video (mostPopular region language, or the language of the search that found an
+      id-batch video). It is NULL when none applies (e.g. the search envelope was purged);
+      such items stay here but are left out of the language-scoped models (`topics`).
+      GitHub `language` is always `en`.
+
+      `velocity`: YouTube views per hour since publish (hours floored at 1). GitHub stars
+      per day between the latest snapshot and the most recent earlier snapshot taken at
+      least 20 h before it; without such a snapshot, stars / age in days (age floored at
+      1 day). Every observation (search item or repo snapshot) is a star-history point;
+      points with the same timestamp keep the highest count.
+
+      GitHub `title` is "<repo name>: <description>" (owner left out, so it never turns
+      into a term); the full name is in `item_id` and `url`.
+
+      `outlier_raw` = views / greatest(owner_followers, 1); NULL for GitHub.
+      `iso_week` is the ISO week (`%G-W%V`) of the latest observation. `tags` holds the
+      YouTube tags or GitHub topics as published (extra column feeding `item_terms`).
+    columns:
+      - name: item_id
+        data_tests: [unique, not_null]
+      - name: source
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [youtube, github]
+      - name: platform
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [youtube, github]
+      - name: url
+        data_tests: [not_null]
+      - name: language
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [es, en]
+      - name: observed_at
+        data_tests: [not_null]
+      - name: iso_week
+        data_tests: [not_null]
+
+  - name: item_terms
+    description: >
+      Candidate terms per item. Text is normalized as lower(strip_accents(text)) with every
+      non [a-z0-9] run turned into a space. `ngram`: 2- and 3-grams of the title that neither
+      start nor end with a stopword (inner stopwords are kept, so "estructura de datos"
+      survives while "la red" does not). `tag`: each YouTube tag / GitHub topic, dropped
+      when all its words are stopwords. The ES and EN stopword lists are applied together,
+      since titles often mix both languages.
+    columns:
+      - name: item_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('items')
+                field: item_id
+      - name: term
+        data_tests: [not_null]
+      - name: term_kind
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [ngram, tag]
+
+  - name: topics
+    description: >
+      Topics discovered per language and ISO week, assigned to a content line.
+
+      Item line: the line of the heaviest `line_keywords` keyword (same language) contained,
+      as whole words, in any of the item's terms; ties go to the alphabetically first line.
+      Candidates: any term (tag or ngram) found in at least 2 items of the same language and
+      week, plus `repo:<full_name>` for every GitHub item (support 1, line `repos`).
+      A candidate is dropped (collapsed) when a longer candidate of the same language and
+      week contains it as whole words and covers at least 80% of its items.
+      `content_line` is the majority line of the topic's items (items without a line do not
+      vote; ties go to the alphabetically first line); topics none of whose items match a
+      line are dropped. Items with a NULL language are excluded.
+
+      `fit` = mean over the topic's items of the item's strongest keyword weight for the
+      topic's line (0 for items that do not match it). `n_channels` counts distinct owners
+      (YouTube channels, GitHub owners). `platforms` is the sorted distinct list.
+    columns:
+      - name: topic_key
+        data_tests: [not_null]
+      - name: content_line
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [educacion, lyrics, productos, repos]
+      - name: language
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [es, en]
+      - name: iso_week
+        data_tests: [not_null]
+      - name: fit
+        data_tests: [not_null]
+    data_tests:
+      - unique:
+          column_name: "(topic_key || '|' || language || '|' || iso_week)"
+
+unit_tests:
+  - name: test_items_language_fallback
+    description: >
+      defaultAudioLanguage beats defaultLanguage beats the context language; a declared
+      language other than es/en falls through; no language at all yields NULL.
+    model: items
+    given:
+      - input: ref('stg_youtube__videos')
+        rows:
+          - {video_id: v_audio, default_audio_language: es-419, default_language: en, context_language: en, observed_at: "2026-11-24 08:00:00"}
+          - {video_id: v_default, default_audio_language: fr, default_language: en-US, context_language: es, observed_at: "2026-11-24 08:00:00"}
+          - {video_id: v_context, context_language: es, observed_at: "2026-11-24 08:00:00"}
+          - {video_id: v_none, default_audio_language: de, observed_at: "2026-11-24 08:00:00"}
+          # latest observation is an id batch without context: the earlier context still applies
+          - {video_id: v_batch, context_language: en, observed_at: "2026-11-23 08:00:00"}
+          - {video_id: v_batch, observed_at: "2026-11-24 08:00:00"}
+      - input: ref('stg_youtube__channels')
+        rows: []
+      - input: ref('stg_github__repos')
+        rows: []
+    expect:
+      rows:
+        - {item_id: "youtube:v_audio", language: es}
+        - {item_id: "youtube:v_default", language: en}
+        - {item_id: "youtube:v_context", language: es}
+        - {item_id: "youtube:v_none", language: null}
+        - {item_id: "youtube:v_batch", language: en}
+
+  - name: test_items_github_star_velocity
+    description: >
+      Stars/day uses the latest snapshot and the most recent one at least 20 h older;
+      a repo with no such snapshot falls back to stars / age in days.
+    model: items
+    given:
+      - input: ref('stg_youtube__videos')
+        rows: []
+      - input: ref('stg_youtube__channels')
+        rows: []
+      - input: ref('stg_github__repos')
+        rows:
+          - {full_name: o/a, endpoint: search_repositories, stargazers_count: 100, created_at: "2026-11-01 00:00:00", observed_at: "2026-11-22 00:00:00"}
+          - {full_name: o/a, endpoint: search_repositories, stargazers_count: 120, created_at: "2026-11-01 00:00:00", observed_at: "2026-11-23 00:00:00"}
+          - {full_name: o/a, endpoint: repo, stargazers_count: 150, created_at: "2026-11-01 00:00:00", observed_at: "2026-11-23 12:00:00"}
+          - {full_name: o/b, endpoint: search_repositories, stargazers_count: 40, created_at: "2026-11-20 00:00:00", observed_at: "2026-11-24 00:00:00"}
+    expect:
+      rows:
+        # o/a: 150 at 11-23 12:00 vs 120 at 11-23 00:00 is only 12 h apart -> use 100 at 11-22
+        - {item_id: "github:o/a", stars: 150, velocity: 33.333333333333336}
+        - {item_id: "github:o/b", stars: 40, velocity: 10.0}
+
+  - name: test_item_terms_strip_accents_and_stopwords
+    model: item_terms
+    given:
+      - input: ref('items')
+        format: sql
+        rows: |
+          select 'youtube:x' as item_id,
+                 '¿Cómo funciona la Red Neuronal?' as title,
+                 ['Inteligencia Artificial', 'la', 'Los Ángeles'] as tags
+      - input: ref('stopwords')
+        rows:
+          - {word: como, language: es}
+          - {word: la, language: es}
+          - {word: los, language: es}
+    expect:
+      rows:
+        - {item_id: "youtube:x", term: red neuronal, term_kind: ngram}
+        - {item_id: "youtube:x", term: funciona la red, term_kind: ngram}
+        - {item_id: "youtube:x", term: inteligencia artificial, term_kind: tag}
+        - {item_id: "youtube:x", term: los angeles, term_kind: tag}
+
+  - name: test_topics_collapse_subsumed
+    description: >
+      "red neuronal" is fully covered by "red neuronal python" and collapses;
+      "machine learning" is covered only 1/3 by a longer term and survives.
+    model: topics
+    given:
+      - input: ref('items')
+        rows:
+          - {item_id: a, platform: youtube, language: es, iso_week: 2026-W48, owner_id: c1}
+          - {item_id: b, platform: youtube, language: es, iso_week: 2026-W48, owner_id: c2}
+          - {item_id: c, platform: youtube, language: es, iso_week: 2026-W48, owner_id: c2}
+      - input: ref('item_terms')
+        rows:
+          - {item_id: a, term: red neuronal, term_kind: ngram}
+          - {item_id: b, term: red neuronal, term_kind: ngram}
+          - {item_id: a, term: red neuronal python, term_kind: ngram}
+          - {item_id: b, term: red neuronal python, term_kind: ngram}
+          - {item_id: a, term: machine learning, term_kind: tag}
+          - {item_id: b, term: machine learning, term_kind: tag}
+          - {item_id: c, term: machine learning, term_kind: tag}
+          - {item_id: a, term: machine learning python, term_kind: ngram}
+          - {item_id: b, term: machine learning python, term_kind: ngram}
+      - input: ref('line_keywords')
+        rows:
+          - {content_line: educacion, language: es, keyword: red neuronal, weight: 1.0}
+          - {content_line: educacion, language: es, keyword: machine learning, weight: 0.8}
+    expect:
+      rows:
+        - {topic_key: red neuronal python, content_line: educacion, n_items: 2, n_channels: 2}
+        - {topic_key: machine learning python, content_line: educacion, n_items: 2, n_channels: 2}
+        - {topic_key: machine learning, content_line: educacion, n_items: 3, n_channels: 2}
+
+  - name: test_github_repo_topic
+    description: >
+      Every GitHub item yields a `repo:<full_name>` topic with support 1 and line `repos`;
+      a tag seen on a single repo is not a topic.
+    model: topics
+    given:
+      - input: ref('items')
+        rows:
+          - {item_id: "github:acme-demo/alpha-box", platform: github, language: en, iso_week: 2026-W48, owner_id: acme-demo}
+      - input: ref('item_terms')
+        rows:
+          - {item_id: "github:acme-demo/alpha-box", term: self hosted, term_kind: tag}
+      - input: ref('line_keywords')
+        rows:
+          - {content_line: repos, language: en, keyword: self-hosted, weight: 0.9}
+    expect:
+      format: sql
+      rows: |
+        select 'repo:acme-demo/alpha-box' as topic_key, 'repos' as content_line,
+               'en' as language, '2026-W48' as iso_week, 0.9 as fit,
+               1 as n_items, 1 as n_channels, ['github'] as platforms

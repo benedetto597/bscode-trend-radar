@@ -1,0 +1,81 @@
+content_line,language,keyword,weight
+educacion,es,algoritmo,1.0
+educacion,es,red neuronal,1.0
+educacion,es,estructura de datos,1.0
+educacion,es,base de datos,0.9
+educacion,es,inteligencia artificial,0.9
+educacion,es,machine learning,0.9
+educacion,es,programación,0.8
+educacion,es,python,0.8
+educacion,es,sql,0.8
+educacion,es,javascript,0.7
+educacion,es,explicado,0.6
+educacion,es,tutorial,0.5
+educacion,en,algorithm,1.0
+educacion,en,neural network,1.0
+educacion,en,data structure,1.0
+educacion,en,database,0.9
+educacion,en,artificial intelligence,0.9
+educacion,en,machine learning,0.9
+educacion,en,programming,0.8
+educacion,en,python,0.8
+educacion,en,sql,0.8
+educacion,en,javascript,0.7
+educacion,en,explained,0.6
+educacion,en,tutorial,0.5
+lyrics,es,lyrics,1.0
+lyrics,es,letra,1.0
+lyrics,es,lyric video,1.0
+lyrics,es,letras,0.9
+lyrics,es,karaoke,0.8
+lyrics,es,canción,0.8
+lyrics,es,tipografía,0.7
+lyrics,es,cover,0.6
+lyrics,es,música,0.5
+lyrics,en,lyrics,1.0
+lyrics,en,lyric video,1.0
+lyrics,en,lyric,0.9
+lyrics,en,kinetic typography,0.9
+lyrics,en,karaoke,0.8
+lyrics,en,song,0.7
+lyrics,en,typography,0.7
+lyrics,en,cover,0.6
+lyrics,en,music video,0.5
+productos,es,regalo personalizado,1.0
+productos,es,regalo,1.0
+productos,es,aniversario,0.9
+productos,es,san valentín,0.9
+productos,es,sorpresa,0.8
+productos,es,carta digital,0.8
+productos,es,novia,0.7
+productos,es,novio,0.7
+productos,es,cumpleaños,0.7
+productos,es,página web,0.6
+productos,en,gift website,1.0
+productos,en,personalized gift,1.0
+productos,en,valentine,0.9
+productos,en,anniversary,0.9
+productos,en,gift,0.8
+productos,en,surprise,0.7
+productos,en,girlfriend,0.7
+productos,en,boyfriend,0.7
+productos,en,birthday,0.6
+productos,en,love letter,0.6
+repos,es,open source,1.0
+repos,es,código abierto,1.0
+repos,es,self-hosted,0.9
+repos,es,sin suscripción,0.9
+repos,es,alternativa,0.8
+repos,es,repositorio,0.8
+repos,es,github,0.7
+repos,es,gratis,0.6
+repos,es,herramienta,0.5
+repos,en,open source,1.0
+repos,en,self-hosted,0.9
+repos,en,no subscription,0.9
+repos,en,alternative,0.8
+repos,en,repository,0.8
+repos,en,github,0.7
+repos,en,replaces,0.7
+repos,en,cli,0.6
+repos,en,free,0.5

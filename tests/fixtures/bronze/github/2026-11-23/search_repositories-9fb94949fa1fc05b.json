@@ -1,0 +1,32 @@
+{
+  "source": "github",
+  "endpoint": "search_repositories",
+  "params": {
+    "q": "self-hosted created:>2026-10-24 stars:>=10",
+    "sort": "stars",
+    "order": "desc",
+    "per_page": 50
+  },
+  "observed_at": "2026-11-23T08:00:00+00:00",
+  "payload": {
+    "total_count": 1,
+    "incomplete_results": false,
+    "items": [
+      {
+        "id": 1001,
+        "full_name": "acme-demo/alpha-box",
+        "html_url": "https://github.com/acme-demo/alpha-box",
+        "stargazers_count": 400,
+        "forks_count": 3,
+        "open_issues_count": 1,
+        "language": "Python",
+        "topics": [
+          "self-hosted"
+        ],
+        "created_at": "2026-11-01T10:00:00Z",
+        "pushed_at": "2026-11-22T09:00:00Z",
+        "description": "Fake alpha repo"
+      }
+    ]
+  }
+}

@@ -1,0 +1,52 @@
+version: 2
+
+models:
+  - name: stg_youtube__videos
+    description: >
+      One row per video per `videos.list` observation (mostPopular charts and id batches).
+      Counts arrive as strings and are cast to BIGINT (NULL when missing).
+      `context_language` is the envelope's `params.context_language` (mostPopular), else the
+      language of the most recent `search.list` envelope that returned the video (id
+      batches); NULL when no such search envelope is left in bronze.
+    columns:
+      - name: video_id
+        data_tests: [not_null]
+      - name: channel_id
+      - name: tags
+        description: snippet.tags, empty list when absent.
+      - name: context_language
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [es, en]
+      - name: published_at
+        description: UTC.
+      - name: observed_at
+        description: UTC, from the bronze envelope.
+        data_tests: [not_null]
+
+  - name: stg_youtube__channels
+    description: >
+      One row per channel per `channels.list` observation. `subscriber_count` is NULL when
+      the channel hides it.
+    columns:
+      - name: channel_id
+        data_tests: [not_null]
+      - name: observed_at
+        data_tests: [not_null]
+
+  - name: stg_github__repos
+    description: >
+      One row per repository per observation: each `search_repositories` item and each
+      `repo` snapshot. Every row is a (full_name, observed_at, stargazers_count) point of
+      the star history.
+    columns:
+      - name: full_name
+        data_tests: [not_null]
+      - name: endpoint
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [search_repositories, repo]
+      - name: observed_at
+        data_tests: [not_null]

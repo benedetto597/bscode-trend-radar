@@ -1,0 +1,34 @@
+{
+  "source": "youtube",
+  "endpoint": "search.list",
+  "params": {
+    "part": "id",
+    "type": "video",
+    "order": "viewCount",
+    "maxResults": 50,
+    "publishedAfter": "2026-11-17T00:00:00Z",
+    "relevanceLanguage": "en",
+    "q": "lyric video",
+    "context_language": "en"
+  },
+  "observed_at": "2026-11-24T08:30:00+00:00",
+  "payload": {
+    "kind": "youtube#searchListResponse",
+    "items": [
+      {
+        "kind": "youtube#searchResult",
+        "id": {
+          "kind": "youtube#video",
+          "videoId": "srVid0000001"
+        }
+      },
+      {
+        "kind": "youtube#searchResult",
+        "id": {
+          "kind": "youtube#video",
+          "videoId": "srVid0000002"
+        }
+      }
+    ]
+  }
+}

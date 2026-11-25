@@ -1,0 +1,49 @@
+{
+  "source": "youtube",
+  "endpoint": "videos.list",
+  "params": {
+    "part": "snippet,statistics,contentDetails",
+    "id": "srVid0000001,srVid0000002"
+  },
+  "observed_at": "2026-11-24T08:30:00+00:00",
+  "payload": {
+    "kind": "youtube#videoListResponse",
+    "items": [
+      {
+        "kind": "youtube#video",
+        "id": "srVid0000001",
+        "snippet": {
+          "publishedAt": "2026-11-20T10:00:00Z",
+          "channelId": "UCfake000000000000000C",
+          "title": "Lyric video in code: song lyrics written in Python",
+          "defaultLanguage": "en"
+        },
+        "contentDetails": {
+          "duration": "PT8M"
+        },
+        "statistics": {
+          "viewCount": "40000",
+          "likeCount": "1500",
+          "commentCount": "40"
+        }
+      },
+      {
+        "kind": "youtube#video",
+        "id": "srVid0000002",
+        "snippet": {
+          "publishedAt": "2026-11-21T10:00:00Z",
+          "channelId": "UCfake000000000000000D",
+          "title": "How to make a lyric video with typography"
+        },
+        "contentDetails": {
+          "duration": "PT8M"
+        },
+        "statistics": {
+          "viewCount": "30000",
+          "likeCount": "900",
+          "commentCount": "25"
+        }
+      }
+    ]
+  }
+}

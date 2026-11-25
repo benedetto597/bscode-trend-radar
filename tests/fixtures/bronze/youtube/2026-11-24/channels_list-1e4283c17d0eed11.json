@@ -1,0 +1,50 @@
+{
+  "source": "youtube",
+  "endpoint": "channels.list",
+  "params": {
+    "part": "statistics",
+    "id": "UCfake000000000000000A,UCfake000000000000000B,UCfake000000000000000C,UCfake000000000000000D"
+  },
+  "observed_at": "2026-11-24T08:30:00+00:00",
+  "payload": {
+    "kind": "youtube#channelListResponse",
+    "items": [
+      {
+        "kind": "youtube#channel",
+        "id": "UCfake000000000000000A",
+        "statistics": {
+          "viewCount": "9000000",
+          "subscriberCount": "52000",
+          "videoCount": "210"
+        }
+      },
+      {
+        "kind": "youtube#channel",
+        "id": "UCfake000000000000000B",
+        "statistics": {
+          "viewCount": "700000",
+          "subscriberCount": "8000",
+          "videoCount": "60"
+        }
+      },
+      {
+        "kind": "youtube#channel",
+        "id": "UCfake000000000000000C",
+        "statistics": {
+          "viewCount": "120000",
+          "subscriberCount": "1500",
+          "videoCount": "25"
+        }
+      },
+      {
+        "kind": "youtube#channel",
+        "id": "UCfake000000000000000D",
+        "statistics": {
+          "viewCount": "50000",
+          "hiddenSubscriberCount": true,
+          "videoCount": "12"
+        }
+      }
+    ]
+  }
+}
