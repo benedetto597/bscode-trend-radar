@@ -23,6 +23,10 @@ models:
 
       `outlier_raw` = views / greatest(owner_followers, 1) when the follower count is
       known; NULL when it is not (hidden subscribers, unknown channel) and for GitHub.
+      Manual CSV items (source `manual`, `item_id` = 'manual:' || md5(url)): `observed_at`
+      is `published_at` when present, else the current date; `velocity` = views / hours
+      since publication up to today (floored at 1) when both are present, else NULL;
+      `outlier_raw` = views / followers when followers > 0, else NULL; owner fields NULL.
       `iso_week` is the ISO week (`%G-W%V`) of the latest observation. `tags` holds the
       YouTube tags or GitHub topics as published (extra column feeding `item_terms`).
     columns:
@@ -33,13 +37,13 @@ models:
           - not_null
           - accepted_values:
               arguments:
-                values: [youtube, github]
+                values: [youtube, github, manual]
       - name: platform
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: [youtube, github]
+                values: [youtube, github, tiktok, instagram, facebook]
       - name: url
         data_tests: [not_null]
       - name: language
@@ -155,6 +159,8 @@ unit_tests:
           - {video_id: v_batch, observed_at: "2026-11-24 08:00:00"}
       - input: ref('stg_youtube__channels')
         rows: []
+      - input: ref('stg_manual__items')
+        rows: []
       - input: ref('stg_github__repos')
         rows: []
     expect:
@@ -174,6 +180,8 @@ unit_tests:
       - input: ref('stg_youtube__videos')
         rows: []
       - input: ref('stg_youtube__channels')
+        rows: []
+      - input: ref('stg_manual__items')
         rows: []
       - input: ref('stg_github__repos')
         rows:
@@ -204,6 +212,8 @@ unit_tests:
           - {channel_id: c_known, subscriber_count: 50, observed_at: "2026-11-24 08:00:00"}
           - {channel_id: c_zero, subscriber_count: 0, observed_at: "2026-11-24 08:00:00"}
           - {channel_id: c_hidden, subscriber_count: null, observed_at: "2026-11-24 08:00:00"}
+      - input: ref('stg_manual__items')
+        rows: []
       - input: ref('stg_github__repos')
         rows: []
     expect:
@@ -212,6 +222,28 @@ unit_tests:
         - {item_id: "youtube:v_zero", outlier_raw: 100.0}
         - {item_id: "youtube:v_hidden", outlier_raw: null}
         - {item_id: "youtube:v_unknown", outlier_raw: null}
+
+  - name: test_manual_row_to_item
+    description: >
+      A manual row becomes a `manual` item keyed by md5(url); owner fields stay NULL,
+      outlier_raw = views / followers when followers > 0, else NULL. Velocity needs both
+      views and a publication date.
+    model: items
+    given:
+      - input: ref('stg_youtube__videos')
+        rows: []
+      - input: ref('stg_youtube__channels')
+        rows: []
+      - input: ref('stg_github__repos')
+        rows: []
+      - input: ref('stg_manual__items')
+        rows:
+          - {item_id: "manual:a", platform: tiktok, url: "https://x.test/a", title: Rutina de estudio, language: es, views: 1000, followers: 100, published_at: "2020-01-01 00:00:00", observed_at: "2020-01-01 00:00:00"}
+          - {item_id: "manual:b", platform: github, url: "https://x.test/b", title: Cool repo, language: en, views: 1000, followers: 0, published_at: null, observed_at: "2026-11-24 00:00:00"}
+    expect:
+      rows:
+        - {item_id: "manual:a", source: manual, platform: tiktok, language: es, owner_id: null, owner_followers: null, outlier_raw: 10.0, iso_week: "2020-W01"}
+        - {item_id: "manual:b", source: manual, platform: github, language: en, owner_id: null, owner_followers: null, outlier_raw: null, iso_week: "2026-W48"}
 
   - name: test_item_terms_strip_accents_and_stopwords
     model: item_terms
@@ -274,7 +306,7 @@ unit_tests:
     given:
       - input: ref('items')
         rows:
-          - {item_id: "github:acme-demo/alpha-box", platform: github, language: en, iso_week: 2026-W48, owner_id: acme-demo}
+          - {item_id: "github:acme-demo/alpha-box", source: github, platform: github, language: en, iso_week: 2026-W48, owner_id: acme-demo}
       - input: ref('item_terms')
         rows:
           - {item_id: "github:acme-demo/alpha-box", term: self hosted, term_kind: tag}

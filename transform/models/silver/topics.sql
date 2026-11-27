@@ -1,7 +1,7 @@
 -- Topics per language and ISO week, assigned to a content line; rules in _silver.yml.
 
 with items as (
-    select item_id, platform, language, iso_week, owner_id
+    select item_id, source, platform, language, iso_week, owner_id
     from {{ ref('items') }}
     where language is not null
 ),
@@ -99,7 +99,7 @@ topic_items as (
         item_id,
         true as is_repo
     from items
-    where platform = 'github'
+    where source = 'github'
 ),
 
 line_votes as (

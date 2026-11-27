@@ -142,10 +142,42 @@ github_items as (
     left join previous_point as pp on pp.full_name = r.full_name
 ),
 
+-- Manual CSV ---------------------------------------------------------------------------
+
+manual_items as (
+    select
+        item_id,
+        'manual' as source,
+        platform,
+        url,
+        title,
+        language,
+        published_at,
+        observed_at,
+        views,
+        cast(null as bigint) as likes,
+        cast(null as bigint) as comments,
+        cast(null as varchar) as owner_id,
+        cast(null as bigint) as owner_followers,
+        cast(null as bigint) as stars,
+        -- hours since publication up to observed_at's reference day (today); NULL without both
+        case
+            when views is not null and published_at is not null
+                then views / greatest(
+                    epoch(cast(current_date as timestamp) - published_at) / 3600.0, 1.0
+                )
+        end as velocity,
+        case when followers > 0 then views / followers end as outlier_raw,
+        cast([] as varchar[]) as tags
+    from {{ ref('stg_manual__items') }}
+),
+
 all_items as (
     select * from youtube_items
     union all by name
     select * from github_items
+    union all by name
+    select * from manual_items
 )
 
 select

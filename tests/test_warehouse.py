@@ -1,3 +1,4 @@
+import hashlib
 import json
 import math
 import os
@@ -320,3 +321,65 @@ def test_gold_on_fixtures(built):
         ("github", ["stars", "stars_per_day"]),
         ("youtube", ["outlier_ratio", "views", "views_per_hour"]),
     ]
+
+
+MANUAL_HEADER = "platform,url,title,language,views,followers,published_at,notes\n"
+
+
+def test_manual_csv_rows_become_items(tmp_path):
+    """One valid manual row becomes an item; an invalid platform row is dropped (and listed)."""
+    settings = _settings(tmp_path)
+    settings.manual_dir.mkdir(parents=True)
+    (settings.manual_dir / "week.csv").write_text(
+        MANUAL_HEADER + "TikTok,https://example.com/v/1,Rutina de estudio con IA,ES,1000000,50000,"
+        "2020-01-01,from creative center\n"
+        + "myspace,https://example.com/v/2,Old trend,en,10,10,2020-01-01,bad platform\n",
+        encoding="utf-8",
+    )
+    run_dbt(settings, ["build", *QUIET])
+    rows = _query(
+        settings,
+        "select item_id, source, platform, language, views, owner_id, owner_followers, "
+        "outlier_raw, velocity is not null, published_at, iso_week "
+        "from silver.items where item_id like 'manual:%'",
+    )
+    assert rows == [
+        (
+            "manual:" + hashlib.md5(b"https://example.com/v/1").hexdigest(),
+            "manual",
+            "tiktok",
+            "es",
+            1_000_000,
+            None,
+            None,
+            20.0,
+            True,
+            datetime(2020, 1, 1),
+            "2020-W01",
+        )
+    ]
+    assert _query(settings, "select url from staging.stg_manual__rejected") == [
+        ("https://example.com/v/2",)
+    ]
+    assert (
+        _query(settings, "select count(*) from silver.item_terms where item_id like 'manual:%'")[0][
+            0
+        ]
+        > 0
+    )
+
+
+def test_manual_row_without_optional_fields(tmp_path):
+    settings = _settings(tmp_path)
+    settings.manual_dir.mkdir(parents=True)
+    (settings.manual_dir / "a.csv").write_text(
+        MANUAL_HEADER + "github,https://example.com/r,Cool repo thing,en,,0,,\n",
+        encoding="utf-8",
+    )
+    run_dbt(settings, ["build", *QUIET])
+    rows = _query(
+        settings,
+        "select views, velocity, outlier_raw, published_at, observed_at = cast(current_date as "
+        "timestamp) from silver.items where source = 'manual'",
+    )
+    assert rows == [(None, None, None, None, True)]

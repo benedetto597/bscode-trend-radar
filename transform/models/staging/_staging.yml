@@ -50,3 +50,30 @@ models:
                 values: [search_repositories, repo]
       - name: observed_at
         data_tests: [not_null]
+
+  - name: stg_manual__items
+    description: >
+      Valid rows of the hand-made CSVs in `manual_dir` (see docs/manual-input.md); invalid
+      platform/language rows are dropped (listed in stg_manual__rejected). `observed_at` is
+      `published_at` when present, otherwise the current UTC date (the file mtime is not
+      available in SQL). Counts are cast with TRY_CAST, so junk becomes NULL.
+    columns:
+      - name: item_id
+        data_tests: [not_null, unique]
+      - name: platform
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [youtube, tiktok, instagram, facebook, github]
+      - name: language
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [es, en]
+      - name: observed_at
+        data_tests: [not_null]
+
+  - name: stg_manual__rejected
+    description: >
+      Manual CSV rows dropped by stg_manual__items. The singular test
+      `assert_no_rejected_manual_rows` warns when this model is not empty.

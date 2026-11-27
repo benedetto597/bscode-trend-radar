@@ -27,3 +27,26 @@
     )
     where source <> '__sentinel__'
 {%- endmacro %}
+
+
+{#-
+  Read every hand-made CSV in <manual_dir> (all columns as text, header required).
+  `_sentinel.csv` (written by `ensure_sentinels`) keeps the glob matching on a first run;
+  its row is filtered out by its `__sentinel__` platform. Platform and language are
+  trimmed and lower-cased; `row_valid` marks rows with an allowed platform and language.
+-#}
+{% macro manual_csv() -%}
+    select
+        lower(trim(platform)) as platform,
+        trim(url) as url,
+        trim(title) as title,
+        lower(trim(language)) as language,
+        views,
+        followers,
+        published_at,
+        lower(trim(platform)) in ('youtube', 'tiktok', 'instagram', 'facebook', 'github')
+        and lower(trim(language)) in ('es', 'en')
+        and nullif(trim(url), '') is not null as row_valid
+    from read_csv('{{ var("manual_dir") }}/*.csv', header = true, all_varchar = true)
+    where lower(trim(platform)) is distinct from '__sentinel__'
+{%- endmacro %}
