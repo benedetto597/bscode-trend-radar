@@ -1,6 +1,6 @@
 # Checkpoint — bscode-trend-radar (phases 1–2)
 
-Updated: 2026-11-26 · Branch: `feat/phase1-2` · HEAD: `b88c96e` · Task 12a next.
+Updated: 2026-11-27 · Branch: `feat/phase1-2` · HEAD: `732b2a0` · Waiting on Edgar's approvals for Task 12b.
 
 Plan: `docs/superpowers/plans/2026-11-24-bscode-trend-radar-phase1-2.md` (14 tasks), executed subagent-driven.
 Spec: `docs/superpowers/specs/2026-11-23-bscode-trend-radar-design.md`.
@@ -20,15 +20,16 @@ Detailed ledger (local, git-ignored): `.superpowers/sdd/2026-11-24-bscode-trend-
 | 9 Purge 30 days | 22fbe61..e958fda | review clean |
 | 10 Weekly report | e958fda..609b509 | done (no task review) |
 | 11 CLI + daily task scripts | 609b509..b88c96e | done (no task review; scripts not installed) |
+| 12a vidIQ planner + ingest | 4165424..ac236c8 | review clean (1 fix round: one plan per ISO week, per-dir dedupe, credits always booked) |
+| 13 Manual CSV | e9c8187..af738e2 | done (no task review) |
+| 14 docs/sources.md + README | ac236c8..732b2a0 | done (not published) |
 
-Test suite at b88c96e: `pytest -q` 116 passed.
+Test suite at 732b2a0: `pytest -q` 150 passed; ruff clean; gitleaks clean.
 
 ## Pending — exact next step
-1. Task 12a: vidIQ plan_week/ledger/ingest_vidiq + config/vidiq_mix.yaml + scripts/vidiq/weekly-task.md (envelope params must include `tool`, purge depends on it). No real vidIQ calls.
-2. Task 13 manual CSV; Task 14 docs/sources.md + README (no publish).
-3. Ask Edgar (one batch): YouTube API key, install daily task, first vidIQ batch ≤30 credits, weekly Claude scheduled task, public repo.
-4. Task 12b after approval: real batch → fixtures → stg_vidiq__items + vidIQ competition hook → `radar run --weekly`.
-5. Final whole-branch review (most capable model), then merge/PR.
+1. Edgar approves (one batch): YouTube API key in `.env`; install daily Windows task; first real vidIQ batch ≤30 credits; weekly Claude scheduled task; public repo `benedetto597/bscode-trend-radar`; review `config/seeds.yaml`, `config/vidiq_mix.yaml`, `transform/seeds/line_keywords.csv`.
+2. Task 12b: before the batch, make weekly-task.md write a manifest marker BEFORE each paid call and make the blocked-plan CLI message explain recovery (delete `<inbox>/<date>/plan.json`). Then run the batch per weekly-task.md → copy trimmed samples to `tests/fixtures/vidiq/` → `stg_vidiq__items` + vidIQ competition in the `vidiq_competition` CTE → `radar run --weekly` → ideas with tiktok/instagram evidence.
+3. Final whole-branch review (most capable model) + one fix wave; then finishing-a-development-branch (merge/PR).
 
 ## Rulings already taken (see the ledger for the rest)
 - vidIQ raw outputs + manifest go to `RADAR_DATA_DIR/vidiq_inbox/<date>/`, and `ingest_vidiq` wraps them into bronze envelopes.
