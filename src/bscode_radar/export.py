@@ -163,7 +163,7 @@ def export_ideas(
     result = ExportResult()
     conn = connect_contract(contract_db)
     try:
-        conn.execute("BEGIN")
+        conn.execute("BEGIN IMMEDIATE")
         buckets: dict[tuple[str, str], list[dict]] = {}
         for c in cands:
             if _is_suppressed(conn, c, prev_weeks):

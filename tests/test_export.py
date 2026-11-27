@@ -1,5 +1,7 @@
 import json
 import sqlite3
+import threading
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -186,3 +188,37 @@ def test_error_rolls_back(tmp_path):
     with pytest.raises(sqlite3.IntegrityError):
         export_ideas(wh, tmp_path / "c.db", NOW)
     assert ideas(tmp_path / "c.db") == []
+
+
+def test_waits_for_concurrent_writer(tmp_path):
+    wh = make_warehouse(tmp_path / "wh.duckdb", [("educacion", "es", "a", WEEK, "youtube", 1.0)])
+    db = tmp_path / "c.db"
+    other = connect_contract(db)
+    other.execute("BEGIN IMMEDIATE")
+
+    def release():
+        time.sleep(0.5)
+        other.commit()
+
+    t = threading.Thread(target=release)
+    t.start()
+    try:
+        res = export_ideas(wh, db, NOW)
+    finally:
+        t.join()
+        other.close()
+    assert res.inserted == 1
+
+
+def test_status_changed_by_other_connection_is_untouched(tmp_path):
+    wh = make_warehouse(tmp_path / "wh.duckdb", [("educacion", "es", "a", WEEK, "youtube", 1.0)])
+    db = tmp_path / "c.db"
+    export_ideas(wh, db, NOW)
+    other = connect_contract(db)
+    other.execute("UPDATE ideas SET status='selected'")
+    other.commit()
+    other.close()
+    before = [dict(r) for r in ideas(db)]
+    res = export_ideas(wh, db, NOW + timedelta(hours=1))
+    assert res.locked == 1 and res.updated == 0 and res.removed_stale == 0
+    assert [dict(r) for r in ideas(db)] == before
