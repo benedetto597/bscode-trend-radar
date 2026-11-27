@@ -6,8 +6,8 @@ You are running unattended as a scheduled Claude Code task. Execute the steps be
 
 1. Change directory to the repo: `C:\Users\bened\Documents\Repositorios\bscode-trend-radar`.
 2. Run `.venv\Scripts\radar.exe vidiq plan`. It prints the path of the plan JSON and the number of planned calls. If it plans 0 calls, skip to step 6.
-3. Read the plan JSON at the printed path. It has `created_at`, `cycle_start`, `budget` and `calls`, each call with `tool`, `args`, `key`, `cost`, `ttl_days`, `target_file`.
-4. Call the MCP tool `vidiq_balance` (it costs 0 credits) and remember the number as `balance_start`.
+3. Read the plan JSON at the printed path. It has `created_at`, `cycle_start`, `budget` and `calls`, each call with `tool`, `args`, `key`, `cost`, `ttl_days`, `target_file`. Before spending anything verify BOTH: `created_at` is today's date in UTC, and the plan's directory (the date folder holding `plan.json`) contains no `manifest.json` yet. If either check fails (the command refused to make a new plan, or the plan is old or already executed), do NOT call any paid tool: skip to step 6.
+4. Call the MCP tool `vidiq_balance` (it costs 0 credits) and remember the number as `balance_start`. If `balance_start` is lower than the sum of the planned `cost` values, stop and skip to step 6.
 5. For each planned call, in plan order:
    1. Call exactly `tool` with exactly `args` (no added, removed or changed arguments).
    2. Write the raw tool output verbatim, UTF-8, to `target_file` (create parent directories). Do not summarize, trim or reformat it.
@@ -19,7 +19,7 @@ You are running unattended as a scheduled Claude Code task. Execute the steps be
 
 ## Hard rules
 
-- Never call any credit-costing vidIQ tool that is not in the plan. Only `vidiq_balance` may be called outside the plan.
+- Never call any credit-costing vidIQ tool that is not in the plan. `vidiq_balance` (0 credits) is the only tool allowed outside the plan.
 - Stop if the balance drops by more than the planned cost of a call.
 - Never retry a failed call; record nothing for it and continue with the next one.
 - Never put credentials, tokens or account details in any file.

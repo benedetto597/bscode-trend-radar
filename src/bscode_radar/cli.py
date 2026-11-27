@@ -18,7 +18,13 @@ from bscode_radar.seeds import load_seeds
 from bscode_radar.settings import Settings, configure_logging, load_settings
 from bscode_radar.sources import IngestResult
 from bscode_radar.sources.github import GitHubClient, ingest_github
-from bscode_radar.sources.vidiq import ingest_vidiq, load_mix, plan_week, write_plan
+from bscode_radar.sources.vidiq import (
+    ingest_vidiq,
+    load_mix,
+    plan_blocker,
+    plan_week,
+    write_plan,
+)
 from bscode_radar.sources.youtube import YouTubeClient, ingest_youtube
 from bscode_radar.warehouse import run_dbt
 
@@ -193,6 +199,11 @@ def vidiq_plan(ctx: typer.Context) -> None:
     now = _now()
     try:
         ledger = Ledger(settings.ledger_path)
+        blocker = plan_blocker(ledger, now, settings.vidiq_inbox_dir, settings.vidiq_plan_path)
+        if blocker is not None:
+            typer.echo(f"plan: {blocker}")
+            typer.echo("no new plan: one plan per ISO week and none may be pending")
+            return
         used = ledger.vidiq_credits_in_cycle(now, settings.vidiq_cycle_reset_day)
         budget = max(0, min(settings.vidiq_weekly_target, settings.vidiq_cycle_credit_cap - used))
         calls = plan_week(
@@ -204,17 +215,17 @@ def vidiq_plan(ctx: typer.Context) -> None:
             settings.vidiq_cycle_reset_day,
             inbox_dir=settings.vidiq_inbox_dir,
         )
-        write_plan(
-            calls,
-            settings.vidiq_plan_path,
-            now=now,
-            budget=budget,
-            reset_day=settings.vidiq_cycle_reset_day,
-        )
+        plan_kwargs = {"now": now, "budget": budget, "reset_day": settings.vidiq_cycle_reset_day}
+        write_plan(calls, settings.vidiq_plan_path, **plan_kwargs)
+        if calls:  # retained history: pending/executed state is judged per date dir
+            day = settings.vidiq_inbox_dir / now.date().isoformat()
+            write_plan(calls, day / "plan.json", **plan_kwargs)
+            typer.echo(f"plan: {day / 'plan.json'}")
+        else:
+            typer.echo(f"plan: {settings.vidiq_plan_path}")
     except Exception as exc:
         _fail("vidiq plan", exc)
         raise typer.Exit(1) from None
-    typer.echo(f"plan: {settings.vidiq_plan_path}")
     typer.echo(f"{len(calls)} calls, {sum(c.cost for c in calls)} credits (budget {budget})")
 
 

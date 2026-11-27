@@ -13,8 +13,10 @@ from bscode_radar.sources.vidiq import (
     call_key,
     ingest_vidiq,
     load_mix,
+    plan_blocker,
     plan_week,
     read_plan,
+    week_start,
     write_plan,
 )
 
@@ -129,10 +131,10 @@ def test_real_mix_plans_six_calls_with_valid_rotation(settings, ledger):
 def stage(settings, ledger, balances=(150, 145), tool_out='{"results": [1]}', *, plan_file=True):
     """Plan one call, write its inbox file and manifest; return (call, manifest_path)."""
     (call,) = plan(settings, ledger, [entry()])
-    if plan_file:
-        write_plan([call], settings.vidiq_plan_path, now=NOW, budget=30)
     target = Path(call.target_file)
     target.parent.mkdir(parents=True)
+    if plan_file:
+        write_plan([call], target.parent / "plan.json", now=NOW, budget=30)
     target.write_text(tool_out, encoding="utf-8")
     manifest = target.parent / "manifest.json"
     row = {
@@ -205,8 +207,21 @@ def test_ingest_records_balance_delta_and_flags_mismatch(settings, ledger):
     result = ingest_vidiq(settings, ledger, NOW)
     assert result.files_written == 1
     assert result.units_used == 7
-    assert result.skipped == [f"credit_mismatch:{call.key}"]
+    assert result.skipped == [f"credit_overrun:{call.key}"]
     assert ledger.vidiq_credits_in_cycle(NOW) == 7
+
+
+def test_ingest_underspend_flags_mismatch(settings, ledger):
+    call, _ = stage(settings, ledger, balances=(150, 147))
+    result = ingest_vidiq(settings, ledger, NOW)
+    assert result.units_used == 3
+    assert result.skipped == [f"credit_mismatch:{call.key}"]
+
+
+def test_negative_delta_books_zero(settings, ledger):
+    stage(settings, ledger, balances=(145, 150))
+    assert ingest_vidiq(settings, ledger, NOW).units_used == 0
+    assert ledger.vidiq_credits_in_cycle(NOW) == 0
 
 
 def test_ingest_falls_back_to_plan_cost_without_balances(settings, ledger):
@@ -227,6 +242,84 @@ def test_ingest_rejects_file_outside_inbox(settings, ledger, tmp_path):
     result = ingest_vidiq(settings, ledger, NOW)
     assert result.files_written == 0
     assert result.skipped[0].startswith("missing_file:")
+
+
+def test_ingest_rejects_file_other_than_target(settings, ledger):
+    call, manifest = stage(settings, ledger)
+    other = Path(call.target_file).with_name("other.txt")
+    other.write_text("{}", encoding="utf-8")
+    row = json.loads(manifest.read_text(encoding="utf-8"))
+    row[0]["file"] = str(other)
+    manifest.write_text(json.dumps(row), encoding="utf-8")
+    result = ingest_vidiq(settings, ledger, NOW)
+    assert result.files_written == 0
+    assert result.skipped == [f"missing_file:{call.key}"]
+
+
+def test_ingest_validates_against_same_dir_plan(settings, ledger):
+    """A manifest from an earlier day is judged by its own plan, not a newer one."""
+    call, _ = stage(settings, ledger)
+    write_plan([], settings.vidiq_plan_path, now=NOW, budget=30)  # newer "latest" plan, no calls
+    result = ingest_vidiq(settings, ledger, NOW)
+    assert result.files_written == 1
+    assert ledger.vidiq_called_since(call.key, NOW - timedelta(days=1))
+
+
+def test_expired_key_repeat_in_later_date_dir_is_booked(settings, ledger):
+    call, _ = stage(settings, ledger)
+    ingest_vidiq(settings, ledger, NOW)
+    later = NOW + timedelta(days=10)
+    (again,) = plan(settings, ledger, [entry(values=("a",))], later)
+    assert again.key == call.key
+    target = Path(again.target_file)
+    target.parent.mkdir(parents=True)
+    target.write_text("{}", encoding="utf-8")
+    write_plan([again], target.parent / "plan.json", now=later, budget=30)
+    row = {"key": again.key, "tool": again.tool, "file": again.target_file}
+    row.update(balance_before=100, balance_after=95)
+    (target.parent / "manifest.json").write_text(json.dumps([row]), encoding="utf-8")
+    result = ingest_vidiq(settings, ledger, later)
+    assert result.files_written == 1
+    assert ledger.vidiq_credits_in_cycle(later) == 10
+
+
+# --- plan gating ----------------------------------------------------------------------------
+
+
+def make_plan(settings, ledger, now):
+    calls = plan(settings, ledger, [entry()], now)
+    day = settings.vidiq_inbox_dir / now.date().isoformat()
+    write_plan(calls, day / "plan.json", now=now, budget=30)
+    return day, calls
+
+
+def blocker(settings, ledger, now):
+    return plan_blocker(ledger, now, settings.vidiq_inbox_dir, settings.vidiq_plan_path)
+
+
+def test_no_blocker_when_fresh(settings, ledger):
+    assert blocker(settings, ledger, NOW) is None
+
+
+def test_pending_plan_blocks_second_plan(settings, ledger):
+    day, _ = make_plan(settings, ledger, NOW)
+    assert blocker(settings, ledger, NOW) == day / "plan.json"
+
+
+def test_plan_after_ingest_same_iso_week_blocked(settings, ledger):
+    stage(settings, ledger)
+    ingest_vidiq(settings, ledger, NOW)  # Tue 2026-11-24
+    assert blocker(settings, ledger, NOW + timedelta(days=2)) is not None  # Thu, same week
+
+
+def test_plan_next_iso_week_allowed(settings, ledger):
+    stage(settings, ledger)
+    ingest_vidiq(settings, ledger, NOW)
+    assert blocker(settings, ledger, datetime(2026, 11, 30, 9, tzinfo=UTC)) is None  # Monday
+
+
+def test_week_start_is_monday_utc():
+    assert week_start(NOW) == datetime(2026, 11, 23, tzinfo=UTC)
 
 
 def test_ingest_empty_inbox_is_noop(settings, ledger):

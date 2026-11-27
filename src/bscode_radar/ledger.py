@@ -113,6 +113,10 @@ class Ledger:
         )
         return int(rows[0][0])
 
+    def vidiq_used_since(self, since: datetime) -> bool:
+        rows = self._run("SELECT 1 FROM vidiq_usage WHERE at >= ? LIMIT 1", (_iso(since),))
+        return bool(rows)
+
     def vidiq_called_since(self, call_key: str, since: datetime) -> bool:
         rows = self._run(
             "SELECT 1 FROM vidiq_usage WHERE call_key = ? AND at >= ? LIMIT 1",

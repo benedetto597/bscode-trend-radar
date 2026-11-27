@@ -25,7 +25,6 @@ from bscode_radar.sources import IngestResult
 log = logging.getLogger(__name__)
 
 DEFAULT_COST = 5
-_EPOCH = datetime(2000, 1, 1, tzinfo=UTC)
 
 
 @dataclass(frozen=True)
@@ -133,29 +132,52 @@ def read_plan(path: Path) -> list[PlannedCall]:
     return [PlannedCall(**c) for c in data["calls"]]
 
 
-def _within(path: Path, root: Path) -> bool:
-    try:
-        path.resolve().relative_to(root.resolve())
-    except ValueError:
-        return False
-    return True
+def week_start(now: datetime) -> datetime:
+    """Monday 00:00 UTC of the ISO week containing `now`."""
+    moment = now.astimezone(UTC)
+    monday = moment.date() - timedelta(days=moment.weekday())
+    return datetime(monday.year, monday.month, monday.day, tzinfo=UTC)
+
+
+def plan_blocker(ledger: Ledger, now: datetime, inbox_dir: Path, latest: Path) -> Path | None:
+    """Path of the plan that makes a new one forbidden, or None when planning is allowed.
+
+    At most one plan per ISO week: refuse while a retained plan has no manifest yet (pending,
+    unexecuted) or while the ledger already holds vidIQ usage this ISO week.
+    """
+    inbox = Path(inbox_dir)
+    for plan_file in sorted(inbox.glob("*/plan.json")) if inbox.is_dir() else []:
+        if not (plan_file.parent / "manifest.json").is_file():
+            return plan_file
+    if ledger.vidiq_used_since(week_start(now)):
+        retained = sorted(inbox.glob("*/plan.json")) if inbox.is_dir() else []
+        return retained[-1] if retained else Path(latest)
+    return None
+
+
+def _read_keys(path: Path) -> set[str]:
+    if not path.is_file():
+        return set()
+    return set(json.loads(path.read_text(encoding="utf-8")))
 
 
 def ingest_vidiq(settings: Settings, ledger: Ledger, now: datetime) -> IngestResult:
     result = IngestResult()
     inbox = settings.vidiq_inbox_dir
     manifests = sorted(inbox.glob("*/manifest.json")) if inbox.is_dir() else []
-    if not manifests:
-        return result
-    if not settings.vidiq_plan_path.is_file():
-        result.skipped.append("no_plan")
-        return result
-    planned = {c.key: c for c in read_plan(settings.vidiq_plan_path)}
     for manifest in manifests:
+        day_dir = manifest.parent
+        plan_file = day_dir / "plan.json"
+        if not plan_file.is_file():
+            result.skipped.append("no_plan")
+            continue
+        planned = {c.key: c for c in read_plan(plan_file)}
+        done_file = day_dir / "ingested.json"
+        done = _read_keys(done_file)
         entries = json.loads(manifest.read_text(encoding="utf-8"))
         for entry in entries:
             key = entry.get("key", "")
-            if ledger.vidiq_called_since(key, _EPOCH):
+            if key in done:
                 continue
             call = planned.get(key)
             if call is None:
@@ -164,18 +186,24 @@ def ingest_vidiq(settings: Settings, ledger: Ledger, now: datetime) -> IngestRes
             if entry.get("tool") != call.tool:
                 result.skipped.append(f"tool_mismatch:{key}")
                 continue
-            raw_path = Path(entry.get("file", ""))
-            if not raw_path.is_file() or not _within(raw_path, inbox):
+            raw_path = Path(entry.get("file") or "")
+            target = Path(call.target_file)
+            if raw_path.resolve() != target.resolve() or not target.is_file():
                 result.skipped.append(f"missing_file:{key}")
                 continue
-            raw = raw_path.read_text(encoding="utf-8")
+            raw = target.read_text(encoding="utf-8")
             try:
                 payload: object = json.loads(raw)
             except ValueError:
                 payload = raw
             before, after = entry.get("balance_before"), entry.get("balance_after")
-            credits = before - after if before is not None and after is not None else call.cost
-            if credits != call.cost:
+            if before is not None and after is not None:
+                credits = max(0, before - after)
+            else:
+                credits = call.cost
+            if credits > call.cost:
+                result.skipped.append(f"credit_overrun:{key}")
+            elif credits != call.cost:
                 result.skipped.append(f"credit_mismatch:{key}")
             write_bronze(
                 settings.bronze_dir,
@@ -186,6 +214,8 @@ def ingest_vidiq(settings: Settings, ledger: Ledger, now: datetime) -> IngestRes
                 now,
             )
             ledger.record_vidiq(key, call.tool, credits, before, after, now)
+            done.add(key)
+            done_file.write_text(json.dumps(sorted(done)), encoding="utf-8")
             result.files_written += 1
             result.units_used += credits
     return result

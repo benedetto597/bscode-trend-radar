@@ -178,22 +178,40 @@ def test_vidiq_plan_writes_plan_and_prints_path(calls, monkeypatch, tmp_path):
             return 100
 
     seen = {}
+    monkeypatch.setattr(cli, "plan_blocker", lambda *a: None)
 
     def fake_plan(mix, ledger, now, cap, target, reset, *, inbox_dir):
         seen["args"] = (cap, target, reset, inbox_dir)
         return [SimpleNamespace(cost=5)]
 
     def fake_write(plan, path, *, now, budget, reset_day):
-        seen["write"] = (len(plan), path, budget)
+        seen.setdefault("writes", []).append((len(plan), path, budget))
 
     monkeypatch.setattr(cli, "Ledger", FakeLedger)
     monkeypatch.setattr(cli, "load_mix", lambda: [])
     monkeypatch.setattr(cli, "plan_week", fake_plan)
     monkeypatch.setattr(cli, "write_plan", fake_write)
+    monkeypatch.setattr(cli, "_now", lambda: datetime(2026, 11, 24, 9, tzinfo=UTC))
     result = runner.invoke(cli.app, ["vidiq", "plan"])
     assert result.exit_code == 0, result.output
     settings = calls["settings"]
-    assert f"plan: {settings.vidiq_plan_path}" in result.output
+    dated = settings.vidiq_inbox_dir / "2026-11-24" / "plan.json"
+    assert f"plan: {dated}" in result.output
     assert "1 calls, 5 credits (budget 30)" in result.output
     assert seen["args"] == (130, 30, 14, settings.vidiq_inbox_dir)
-    assert seen["write"] == (1, settings.vidiq_plan_path, 30)
+    assert seen["writes"] == [(1, settings.vidiq_plan_path, 30), (1, dated, 30)]
+
+
+def test_vidiq_plan_blocked_is_noop_exit_0(calls, monkeypatch, tmp_path):
+    existing = tmp_path / "plan.json"
+    monkeypatch.setattr(cli, "Ledger", lambda path: SimpleNamespace())
+    monkeypatch.setattr(cli, "plan_blocker", lambda *a: existing)
+
+    def boom(*a, **k):
+        raise AssertionError("must not plan or write")
+
+    monkeypatch.setattr(cli, "plan_week", boom)
+    monkeypatch.setattr(cli, "write_plan", boom)
+    result = runner.invoke(cli.app, ["vidiq", "plan"])
+    assert result.exit_code == 0, result.output
+    assert f"plan: {existing}" in result.output
