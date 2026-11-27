@@ -1,0 +1,88 @@
+# Weekly vidIQ batch (6 calls x 5 credits = 30/week; cycle hard cap 130). Edgar reviews and edits.
+# `args` are fixed; `rotate` lists advance together (index i sets every rotated arg) and the
+# planner picks the first value not called within `ttl_days`.
+calls:
+  - tool: vidiq_instagram_tiktok_outlier_search
+    ttl_days: 7
+    args:
+      audienceQuery: "Culture/Region: Latin America and Spain; Global: false; Demographics: Spanish-speaking developers, students and gift buyers aged 18-35;"
+      descriptionLanguage: [es]
+      resultsPerPlatform: 10
+    rotate:
+      query:
+        - explicación de algoritmos animada
+        - estudiar programación y datos
+        - inteligencia artificial explicada fácil
+        - letra de canción hecha con código
+        - regalo web personalizado san valentín
+        - repositorios open source útiles
+  - tool: vidiq_instagram_tiktok_outlier_search
+    ttl_days: 7
+    args:
+      audienceQuery: "Culture/Region: Worldwide; Global: true; Demographics: developers, students and gift buyers aged 18-35;"
+      descriptionLanguage: [en]
+      resultsPerPlatform: 10
+    rotate:
+      query:
+        - algorithms visualized
+        - learn programming and data engineering
+        - AI explained simply
+        - song lyrics as code
+        - personalized website gift
+        - best open source github projects
+  - tool: vidiq_tiktok_trending_sound_search
+    ttl_days: 7
+    args:
+      limit: 25
+      sort: relevance
+    rotate:
+      query:
+        - lyrics video
+        - coding
+        - study with me
+        - tech
+        - romantic songs
+        - lofi
+  - tool: vidiq_keyword_research
+    ttl_days: 90
+    args:
+      mode: rising
+      limit: 100
+    rotate:
+      niche:
+        - programación y datos
+        - inteligencia artificial
+        - lyrics en código
+        - regalos digitales personalizados
+        - open source tools
+        - learn to code
+      language: [es, es, es, es, en, en]
+  - tool: vidiq_outliers
+    ttl_days: 7
+    args:
+      contentType: short
+      limit: 20
+    rotate:
+      keyword:
+        - algoritmos explicados
+        - aprender programación
+        - repositorios open source
+        - algorithms explained
+        - learn to code
+        - open source projects
+      language: [es, es, es, en, en, en]
+  - tool: vidiq_trending_videos
+    ttl_days: 7
+    args:
+      videoFormat: short
+      sortBy: recentVph
+      limit: 20
+    rotate:
+      titleQuery:
+        - programación
+        - inteligencia artificial
+        - letra con código
+        - regalo para ella
+        - coding
+        - open source
+      videoTitleLanguage: [es, es, es, es, en, en]

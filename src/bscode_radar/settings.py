@@ -55,6 +55,10 @@ class Settings:
         return self.radar_data_dir / "logs"
 
     @property
+    def vidiq_inbox_dir(self) -> Path:
+        return self.radar_data_dir / "vidiq_inbox"
+
+    @property
     def vidiq_plan_path(self) -> Path:
         return self.radar_data_dir / "vidiq_plan.json"
 

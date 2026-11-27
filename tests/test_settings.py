@@ -16,6 +16,7 @@ def test_defaults_derive_from_bscode_dir(tmp_path: Path, monkeypatch):
     assert s.warehouse_path == tmp_path / "radar" / "warehouse.duckdb"
     assert s.ledger_path == tmp_path / "radar" / "ledgers" / "ledger.db"
     assert s.vidiq_plan_path == tmp_path / "radar" / "vidiq_plan.json"
+    assert s.vidiq_inbox_dir == tmp_path / "radar" / "vidiq_inbox"
     assert s.youtube_daily_unit_cap == 5000
     assert s.vidiq_cycle_credit_cap == 130
 

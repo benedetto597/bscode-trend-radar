@@ -18,17 +18,21 @@ from bscode_radar.seeds import load_seeds
 from bscode_radar.settings import Settings, configure_logging, load_settings
 from bscode_radar.sources import IngestResult
 from bscode_radar.sources.github import GitHubClient, ingest_github
+from bscode_radar.sources.vidiq import ingest_vidiq, load_mix, plan_week, write_plan
 from bscode_radar.sources.youtube import YouTubeClient, ingest_youtube
 from bscode_radar.warehouse import run_dbt
 
 log = logging.getLogger(__name__)
 
 app = typer.Typer(help="BSCode trend radar.", no_args_is_help=True, add_completion=False)
+vidiq_app = typer.Typer(help="Weekly vidIQ batch.", no_args_is_help=True, add_completion=False)
+app.add_typer(vidiq_app, name="vidiq")
 
 
 class Source(StrEnum):
     youtube = "youtube"
     github = "github"
+    vidiq = "vidiq"
     all = "all"
 
 
@@ -65,6 +69,8 @@ def _purge(settings: Settings, now: datetime) -> bool:
 def _ingest(settings: Settings, source: Source, now: datetime) -> bool:
     """Run the selected connectors; return False if any raised an unhandled error."""
     ok = True
+    if source is Source.vidiq:
+        return _ingest_vidiq(settings, now)
     seeds = load_seeds()
     ledger = Ledger(settings.ledger_path)
     with httpx.Client(timeout=30) as http:
@@ -89,6 +95,15 @@ def _ingest(settings: Settings, source: Source, now: datetime) -> bool:
                 _fail("github", exc)
                 ok = False
     return ok
+
+
+def _ingest_vidiq(settings: Settings, now: datetime) -> bool:
+    try:
+        _summary("vidiq", ingest_vidiq(settings, Ledger(settings.ledger_path), now))
+    except Exception as exc:
+        _fail("vidiq", exc)
+        return False
+    return True
 
 
 def _transform(settings: Settings) -> bool:
@@ -139,7 +154,9 @@ def main(ctx: typer.Context) -> None:
 @app.command()
 def ingest(
     ctx: typer.Context,
-    source: Annotated[Source, typer.Option("--source", help="youtube, github or all")] = Source.all,
+    source: Annotated[
+        Source, typer.Option("--source", help="youtube, github, vidiq or all (all excludes vidiq)")
+    ] = Source.all,
 ) -> None:
     """Fetch raw data into bronze."""
     _exit(_ingest(ctx.obj, source, _now()))
@@ -169,6 +186,44 @@ def purge_cmd(ctx: typer.Context) -> None:
     _exit(_purge(ctx.obj, _now()))
 
 
+@vidiq_app.command("plan")
+def vidiq_plan(ctx: typer.Context) -> None:
+    """Write this week's vidIQ call plan (executed by the scheduled Claude task)."""
+    settings: Settings = ctx.obj
+    now = _now()
+    try:
+        ledger = Ledger(settings.ledger_path)
+        used = ledger.vidiq_credits_in_cycle(now, settings.vidiq_cycle_reset_day)
+        budget = max(0, min(settings.vidiq_weekly_target, settings.vidiq_cycle_credit_cap - used))
+        calls = plan_week(
+            load_mix(),
+            ledger,
+            now,
+            settings.vidiq_cycle_credit_cap,
+            settings.vidiq_weekly_target,
+            settings.vidiq_cycle_reset_day,
+            inbox_dir=settings.vidiq_inbox_dir,
+        )
+        write_plan(
+            calls,
+            settings.vidiq_plan_path,
+            now=now,
+            budget=budget,
+            reset_day=settings.vidiq_cycle_reset_day,
+        )
+    except Exception as exc:
+        _fail("vidiq plan", exc)
+        raise typer.Exit(1) from None
+    typer.echo(f"plan: {settings.vidiq_plan_path}")
+    typer.echo(f"{len(calls)} calls, {sum(c.cost for c in calls)} credits (budget {budget})")
+
+
+@vidiq_app.command("ingest")
+def vidiq_ingest(ctx: typer.Context) -> None:
+    """Ingest responses fetched by the scheduled Claude task."""
+    _exit(_ingest_vidiq(ctx.obj, _now()))
+
+
 @app.command()
 def quota(ctx: typer.Context) -> None:
     """Show YouTube units used today and vidIQ credits used this cycle."""
@@ -192,6 +247,8 @@ def run(
     now = _now()
     ok = _purge(settings, now)
     ok = _ingest(settings, Source.all, now) and ok
+    if weekly:
+        ok = _ingest_vidiq(settings, now) and ok
     if not _transform(settings):
         raise typer.Exit(1)
     if weekly:

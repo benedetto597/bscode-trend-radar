@@ -42,6 +42,13 @@ def calls(monkeypatch, tmp_path):
 
     monkeypatch.setattr(cli, "ingest_youtube", fake_youtube)
     monkeypatch.setattr(cli, "ingest_github", fake_github)
+
+    def fake_vidiq(settings, ledger, now):
+        log.append("ingest_vidiq")
+        return IngestResult(files_written=6, units_used=30)
+
+    monkeypatch.setattr(cli, "ingest_vidiq", fake_vidiq)
+    monkeypatch.setattr(cli, "Ledger", lambda path: SimpleNamespace())
     monkeypatch.setattr(cli, "run_dbt", lambda s, args, extra_vars=None: log.append("transform"))
     monkeypatch.setattr(
         cli,
@@ -77,6 +84,7 @@ def test_run_weekly_exports_and_reports(calls):
         "purge",
         "ingest_youtube",
         "ingest_github",
+        "ingest_vidiq",
         "transform",
         "export",
         "report",
@@ -142,3 +150,50 @@ def test_now_is_tz_aware(calls, monkeypatch):
     runner.invoke(cli.app, ["purge"])
     assert seen["now"].tzinfo is not None
     assert seen["now"].utcoffset() == UTC.utcoffset(datetime.now(UTC))
+
+
+def test_ingest_source_vidiq_only(calls):
+    result = runner.invoke(cli.app, ["ingest", "--source", "vidiq"])
+    assert result.exit_code == 0, result.output
+    assert calls["log"] == ["ingest_vidiq"]
+    assert "vidiq: 6 files, 30 units" in result.output
+
+
+def test_vidiq_ingest_command_failure_exits_1(calls, monkeypatch):
+    def boom(settings, ledger, now):
+        raise RuntimeError("secret")
+
+    monkeypatch.setattr(cli, "ingest_vidiq", boom)
+    result = runner.invoke(cli.app, ["vidiq", "ingest"])
+    assert result.exit_code == 1
+    assert "secret" not in result.output
+
+
+def test_vidiq_plan_writes_plan_and_prints_path(calls, monkeypatch, tmp_path):
+    class FakeLedger:
+        def __init__(self, path):
+            pass
+
+        def vidiq_credits_in_cycle(self, at, reset_day=14):
+            return 100
+
+    seen = {}
+
+    def fake_plan(mix, ledger, now, cap, target, reset, *, inbox_dir):
+        seen["args"] = (cap, target, reset, inbox_dir)
+        return [SimpleNamespace(cost=5)]
+
+    def fake_write(plan, path, *, now, budget, reset_day):
+        seen["write"] = (len(plan), path, budget)
+
+    monkeypatch.setattr(cli, "Ledger", FakeLedger)
+    monkeypatch.setattr(cli, "load_mix", lambda: [])
+    monkeypatch.setattr(cli, "plan_week", fake_plan)
+    monkeypatch.setattr(cli, "write_plan", fake_write)
+    result = runner.invoke(cli.app, ["vidiq", "plan"])
+    assert result.exit_code == 0, result.output
+    settings = calls["settings"]
+    assert f"plan: {settings.vidiq_plan_path}" in result.output
+    assert "1 calls, 5 credits (budget 30)" in result.output
+    assert seen["args"] == (130, 30, 14, settings.vidiq_inbox_dir)
+    assert seen["write"] == (1, settings.vidiq_plan_path, 30)
