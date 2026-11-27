@@ -84,7 +84,7 @@ def test_hidden_subscriber_count_is_null(built):
         "where item_id = 'youtube:srVid0000002'",
     )[0]
     assert followers is None
-    assert outlier == pytest.approx(30000.0)  # views / greatest(NULL, 1)
+    assert outlier is None  # unknown followers: no ratio (gold scores it 0.5)
 
 
 def test_github_star_velocity(built):

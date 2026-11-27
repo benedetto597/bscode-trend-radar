@@ -21,7 +21,8 @@ models:
       GitHub `title` is "<repo name>: <description>" (owner left out, so it never turns
       into a term); the full name is in `item_id` and `url`.
 
-      `outlier_raw` = views / greatest(owner_followers, 1); NULL for GitHub.
+      `outlier_raw` = views / greatest(owner_followers, 1) when the follower count is
+      known; NULL when it is not (hidden subscribers, unknown channel) and for GitHub.
       `iso_week` is the ISO week (`%G-W%V`) of the latest observation. `tags` holds the
       YouTube tags or GitHub topics as published (extra column feeding `item_terms`).
     columns:
@@ -185,6 +186,32 @@ unit_tests:
         # o/a: 150 at 11-23 12:00 vs 120 at 11-23 00:00 is only 12 h apart -> use 100 at 11-22
         - {item_id: "github:o/a", stars: 150, velocity: 33.333333333333336}
         - {item_id: "github:o/b", stars: 40, velocity: 10.0}
+
+  - name: test_items_outlier_raw_null_followers
+    description: >
+      outlier_raw = views / greatest(followers, 1) only when the follower count is known
+      (0 divides by 1); hidden subscribers or an unknown channel give NULL.
+    model: items
+    given:
+      - input: ref('stg_youtube__videos')
+        rows:
+          - {video_id: v_known, channel_id: c_known, views: 100, observed_at: "2026-11-24 08:00:00"}
+          - {video_id: v_zero, channel_id: c_zero, views: 100, observed_at: "2026-11-24 08:00:00"}
+          - {video_id: v_hidden, channel_id: c_hidden, views: 100, observed_at: "2026-11-24 08:00:00"}
+          - {video_id: v_unknown, channel_id: c_missing, views: 100, observed_at: "2026-11-24 08:00:00"}
+      - input: ref('stg_youtube__channels')
+        rows:
+          - {channel_id: c_known, subscriber_count: 50, observed_at: "2026-11-24 08:00:00"}
+          - {channel_id: c_zero, subscriber_count: 0, observed_at: "2026-11-24 08:00:00"}
+          - {channel_id: c_hidden, subscriber_count: null, observed_at: "2026-11-24 08:00:00"}
+      - input: ref('stg_github__repos')
+        rows: []
+    expect:
+      rows:
+        - {item_id: "youtube:v_known", outlier_raw: 2.0}
+        - {item_id: "youtube:v_zero", outlier_raw: 100.0}
+        - {item_id: "youtube:v_hidden", outlier_raw: null}
+        - {item_id: "youtube:v_unknown", outlier_raw: null}
 
   - name: test_item_terms_strip_accents_and_stopwords
     model: item_terms

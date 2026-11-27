@@ -62,7 +62,12 @@ youtube_items as (
         ch.subscriber_count as owner_followers,
         cast(null as bigint) as stars,
         v.views / greatest(epoch(v.observed_at - v.published_at) / 3600.0, 1.0) as velocity,
-        v.views / greatest(ch.subscriber_count, 1) as outlier_raw,
+        -- NULL when the follower count is unknown (hidden subscribers, channel not fetched)
+        -- (DuckDB's greatest() skips NULLs, so the guard must be explicit)
+        case
+            when ch.subscriber_count is not null
+                then v.views / greatest(ch.subscriber_count, 1)
+        end as outlier_raw,
         v.tags
     from latest_video as v
     left join video_context as ctx on ctx.video_id = v.video_id
