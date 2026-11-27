@@ -1,0 +1,201 @@
+"""Typer CLI: wires purge -> ingest -> transform (-> export + report weekly)."""
+
+from __future__ import annotations
+
+import logging
+from datetime import UTC, datetime
+from enum import StrEnum
+from typing import Annotated
+
+import httpx
+import typer
+
+from bscode_radar.export import export_ideas
+from bscode_radar.ledger import Ledger
+from bscode_radar.purge import purge
+from bscode_radar.report import render_report
+from bscode_radar.seeds import load_seeds
+from bscode_radar.settings import Settings, configure_logging, load_settings
+from bscode_radar.sources import IngestResult
+from bscode_radar.sources.github import GitHubClient, ingest_github
+from bscode_radar.sources.youtube import YouTubeClient, ingest_youtube
+from bscode_radar.warehouse import run_dbt
+
+log = logging.getLogger(__name__)
+
+app = typer.Typer(help="BSCode trend radar.", no_args_is_help=True, add_completion=False)
+
+
+class Source(StrEnum):
+    youtube = "youtube"
+    github = "github"
+    all = "all"
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _fail(step: str, exc: Exception) -> None:
+    """Log only the exception class (messages/URLs could carry secrets)."""
+    log.error("%s failed: %s", step, type(exc).__name__)
+    typer.echo(f"{step}: FAILED ({type(exc).__name__})")
+
+
+def _summary(name: str, result: IngestResult) -> None:
+    skipped = ",".join(result.skipped) if result.skipped else "none"
+    typer.echo(
+        f"{name}: {result.files_written} files, {result.units_used} units, skipped: {skipped}"
+    )
+
+
+def _purge(settings: Settings, now: datetime) -> bool:
+    try:
+        res = purge(settings, now)
+    except Exception as exc:
+        _fail("purge", exc)
+        return False
+    typer.echo(
+        f"purge: {res.bronze_files} bronze files, {res.reports} reports, "
+        f"{res.ideas_scrubbed} ideas scrubbed"
+    )
+    return True
+
+
+def _ingest(settings: Settings, source: Source, now: datetime) -> bool:
+    """Run the selected connectors; return False if any raised an unhandled error."""
+    ok = True
+    seeds = load_seeds()
+    ledger = Ledger(settings.ledger_path)
+    with httpx.Client(timeout=30) as http:
+        if source in (Source.youtube, Source.all):
+            if not settings.youtube_api_key:
+                log.warning("YOUTUBE_API_KEY not set; skipping YouTube")
+                typer.echo("youtube: skipped (no API key)")
+            else:
+                try:
+                    client = YouTubeClient(
+                        settings.youtube_api_key, ledger, settings.youtube_daily_unit_cap, http
+                    )
+                    _summary("youtube", ingest_youtube(settings, client, seeds, now))
+                except Exception as exc:
+                    _fail("youtube", exc)
+                    ok = False
+        if source in (Source.github, Source.all):
+            try:
+                client = GitHubClient(settings.github_token, http)
+                _summary("github", ingest_github(settings, client, seeds, now))
+            except Exception as exc:
+                _fail("github", exc)
+                ok = False
+    return ok
+
+
+def _transform(settings: Settings) -> bool:
+    try:
+        run_dbt(settings, ["build"])
+    except Exception as exc:
+        _fail("transform", exc)
+        return False
+    typer.echo("transform: ok")
+    return True
+
+
+def _export(settings: Settings, now: datetime) -> bool:
+    try:
+        res = export_ideas(settings.warehouse_path, settings.contract_db, now)
+    except Exception as exc:
+        _fail("export-ideas", exc)
+        return False
+    typer.echo(
+        f"export-ideas: {res.inserted} inserted, {res.updated} updated, "
+        f"{res.suppressed} suppressed, {res.locked} locked, {res.removed_stale} removed"
+    )
+    return True
+
+
+def _report(settings: Settings, now: datetime) -> bool:
+    try:
+        md, html = render_report(settings, Ledger(settings.ledger_path), now)
+    except Exception as exc:
+        _fail("report", exc)
+        return False
+    typer.echo(f"report: {md} {html}")
+    return True
+
+
+def _exit(ok: bool) -> None:
+    if not ok:
+        raise typer.Exit(1)
+
+
+@app.callback()
+def main(ctx: typer.Context) -> None:
+    settings = load_settings()
+    configure_logging(settings.logs_dir)
+    ctx.obj = settings
+
+
+@app.command()
+def ingest(
+    ctx: typer.Context,
+    source: Annotated[Source, typer.Option("--source", help="youtube, github or all")] = Source.all,
+) -> None:
+    """Fetch raw data into bronze."""
+    _exit(_ingest(ctx.obj, source, _now()))
+
+
+@app.command()
+def transform(ctx: typer.Context) -> None:
+    """Run dbt build."""
+    _exit(_transform(ctx.obj))
+
+
+@app.command("export-ideas")
+def export_ideas_cmd(ctx: typer.Context) -> None:
+    """Write this week's ideas to the shared contract DB."""
+    _exit(_export(ctx.obj, _now()))
+
+
+@app.command("report")
+def report_cmd(ctx: typer.Context) -> None:
+    """Render the weekly report."""
+    _exit(_report(ctx.obj, _now()))
+
+
+@app.command("purge")
+def purge_cmd(ctx: typer.Context) -> None:
+    """Apply the 30-day retention policy."""
+    _exit(_purge(ctx.obj, _now()))
+
+
+@app.command()
+def quota(ctx: typer.Context) -> None:
+    """Show YouTube units used today and vidIQ credits used this cycle."""
+    settings: Settings = ctx.obj
+    now = _now()
+    ledger = Ledger(settings.ledger_path)
+    typer.echo(
+        f"YouTube: {ledger.youtube_units_on(now)}/{settings.youtube_daily_unit_cap} units today"
+    )
+    used = ledger.vidiq_credits_in_cycle(now, settings.vidiq_cycle_reset_day)
+    typer.echo(f"vidIQ: {used}/{settings.vidiq_cycle_credit_cap} credits this cycle")
+
+
+@app.command()
+def run(
+    ctx: typer.Context,
+    weekly: Annotated[bool, typer.Option("--weekly", help="Also export ideas and report")] = False,
+) -> None:
+    """purge -> ingest -> transform (+ export-ideas and report with --weekly)."""
+    settings: Settings = ctx.obj
+    now = _now()
+    ok = _purge(settings, now)
+    ok = _ingest(settings, Source.all, now) and ok
+    if not _transform(settings):
+        raise typer.Exit(1)
+    if weekly:
+        if not _export(settings, now):
+            raise typer.Exit(1)
+        ok = _report(settings, now) and ok
+    _exit(ok)
