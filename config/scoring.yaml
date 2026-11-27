@@ -1,0 +1,8 @@
+# Gold scoring weights (dbt var `weights`); read by bscode_radar.warehouse.load_weights.
+# score = least(100, 100 * sum(weight * component) + multi_bonus * is_multi).
+velocity: 0.30
+outlier: 0.25
+fit: 0.20
+competition: 0.15
+freshness: 0.10
+multi_bonus: 5

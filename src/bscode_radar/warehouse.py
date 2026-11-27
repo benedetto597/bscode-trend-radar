@@ -1,69 +1,59 @@
-"""Run the dbt project in `transform/` in-process against the DuckDB warehouse."""
+"""Run the dbt project in `transform/` against the DuckDB warehouse, in a subprocess."""
 
 from __future__ import annotations
 
 import json
 import os
-from collections.abc import Iterator
-from contextlib import contextmanager
+import subprocess
+import sys
+from numbers import Real
 from pathlib import Path
 
-from dbt.adapters.duckdb.connections import DuckDBConnectionManager
-from dbt.cli.main import dbtRunner, dbtRunnerResult
+import yaml
 
 from bscode_radar.bronze import ensure_sentinels
 from bscode_radar.settings import Settings
 
 # Resolved from the package location, not the CWD: <repo>/src/bscode_radar/warehouse.py.
-PROJECT_DIR = Path(__file__).resolve().parents[2] / "transform"
+REPO_ROOT = Path(__file__).resolve().parents[2]
+PROJECT_DIR = REPO_ROOT / "transform"
 WAREHOUSE_ENV = "RADAR_WAREHOUSE"
+WEIGHT_KEYS = ("velocity", "outlier", "fit", "competition", "freshness", "multi_bonus")
+OUTPUT_TAIL_LINES = 40
+
+# A fresh interpreter per run: dbt-duckdb keeps the DuckDB file open in-process after an
+# invoke, which would block later connections from this process (e.g. read_only=True).
+_DBT_ENTRYPOINT = (
+    "import sys; from dbt.cli.main import dbtRunner; "
+    "sys.exit(0 if dbtRunner().invoke(sys.argv[1:]).success else 1)"
+)
 
 
-@contextmanager
-def _env(name: str, value: str) -> Iterator[None]:
-    """Set an environment variable for the duration of the block, then restore it."""
-    previous = os.environ.get(name)
-    os.environ[name] = value
-    try:
-        yield
-    finally:
-        if previous is None:
-            os.environ.pop(name, None)
-        else:
-            os.environ[name] = previous
-
-
-def _release_warehouse() -> None:
-    """Close the DuckDB instance dbt-duckdb keeps open in-process after an invoke.
-
-    Left open, it holds the warehouse file, and any later connection from this process with
-    a different configuration (e.g. read_only=True) fails.
-    """
-    env = DuckDBConnectionManager._ENV
-    if env is not None:
-        env.close()
-    DuckDBConnectionManager.close_all_connections()
-
-
-def _failure(args: list[str], result: dbtRunnerResult) -> str:
-    command = args[0] if args else "dbt"
-    if result.exception is not None:
-        return f"dbt {command} failed: {result.exception}"
-    failed = [
-        f"{r.node.unique_id} ({r.status}): {r.message}"
-        for r in getattr(result.result, "results", [])
-        if str(r.status) in {"error", "fail", "runtime error"}
-    ]
-    return f"dbt {command} failed: " + ("; ".join(failed) or "unknown error")
+def load_weights(path: Path = Path("config/scoring.yaml")) -> dict:
+    """Read the gold scoring weights; a relative path is resolved from the repo root."""
+    path = Path(path)
+    if not path.is_absolute():
+        path = REPO_ROOT / path
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    if not isinstance(data, dict) or set(data) != set(WEIGHT_KEYS):
+        raise ValueError(f"scoring weights in {path} must have exactly the keys {WEIGHT_KEYS}")
+    bad = [k for k, v in data.items() if not isinstance(v, Real) or isinstance(v, bool)]
+    if bad:
+        raise ValueError(f"scoring weights in {path} must be numbers: {bad}")
+    return {key: data[key] for key in WEIGHT_KEYS}
 
 
 def run_dbt(settings: Settings, args: list[str], extra_vars: dict | None = None) -> None:
-    """Invoke dbt with `args` (e.g. ["build"]); raise RuntimeError if dbt does not succeed."""
+    """Run dbt with `args` (e.g. ["build"]); raise RuntimeError if dbt does not succeed.
+
+    Vars: bronze/manual dirs and `weights` from config/scoring.yaml; `extra_vars` override.
+    """
     ensure_sentinels(settings.bronze_dir, settings.manual_dir)
     settings.warehouse_path.parent.mkdir(parents=True, exist_ok=True)
     dbt_vars = {
         "bronze_dir": settings.bronze_dir.as_posix(),
         "manual_dir": settings.manual_dir.as_posix(),
+        "weights": load_weights(),
         **(extra_vars or {}),
     }
     cli_args = [
@@ -75,10 +65,23 @@ def run_dbt(settings: Settings, args: list[str], extra_vars: dict | None = None)
         "--vars",
         json.dumps(dbt_vars),
     ]
-    with _env(WAREHOUSE_ENV, settings.warehouse_path.as_posix()):
-        try:
-            result = dbtRunner().invoke(cli_args)
-        finally:
-            _release_warehouse()
-    if not result.success:
-        raise RuntimeError(_failure(args, result))
+    completed = subprocess.run(
+        [sys.executable, "-c", _DBT_ENTRYPOINT, *cli_args],
+        # UTF-8 pipes: dbt prints non-ASCII (e.g. unit-test diffs, titles) and the Windows
+        # default code page would make its logger fail on them.
+        env={
+            **os.environ,
+            WAREHOUSE_ENV: settings.warehouse_path.as_posix(),
+            "PYTHONIOENCODING": "utf-8",
+        },
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        cwd=PROJECT_DIR,
+    )
+    if completed.returncode != 0:
+        command = args[0] if args else "dbt"
+        lines = (completed.stdout or "").splitlines() + (completed.stderr or "").splitlines()
+        tail = "\n".join(lines[-OUTPUT_TAIL_LINES:])
+        raise RuntimeError(f"dbt {command} failed (exit {completed.returncode}):\n{tail}")

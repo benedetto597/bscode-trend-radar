@@ -1,4 +1,5 @@
 import json
+import math
 import os
 import shutil
 from datetime import datetime
@@ -6,9 +7,11 @@ from pathlib import Path
 
 import duckdb
 import pytest
+import yaml
 
+from bscode_radar import warehouse
 from bscode_radar.settings import Settings
-from bscode_radar.warehouse import WAREHOUSE_ENV, run_dbt
+from bscode_radar.warehouse import WAREHOUSE_ENV, load_weights, run_dbt
 
 FIXTURES = Path(__file__).parent / "fixtures" / "bronze"
 QUIET = ["--quiet"]
@@ -129,9 +132,11 @@ def test_build_with_empty_bronze(tmp_path):
     counts = _query(
         settings,
         "select (select count(*) from silver.items), (select count(*) from silver.item_terms), "
-        "(select count(*) from silver.topics)",
+        "(select count(*) from silver.topics), (select count(*) from silver.topic_items), "
+        "(select count(*) from gold.item_features), "
+        "(select count(*) from gold.idea_candidates), (select count(*) from gold.idea_evidence)",
     )
-    assert counts == [(0, 0, 0)]
+    assert counts == [(0, 0, 0, 0, 0, 0, 0)]
 
 
 def _envelope(path: Path, observed_at: str) -> None:
@@ -179,3 +184,139 @@ def test_run_dbt_raises_on_failure_and_restores_env(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="stg_youtube__videos"):
         run_dbt(settings, ["run", "--select", "stg_youtube__videos", *QUIET])
     assert os.environ[WAREHOUSE_ENV] == "previous-value"
+
+
+DEFAULT_WEIGHTS = {
+    "velocity": 0.30,
+    "outlier": 0.25,
+    "fit": 0.20,
+    "competition": 0.15,
+    "freshness": 0.10,
+    "multi_bonus": 5,
+}
+
+
+def test_load_weights_defaults_resolve_from_repo_root(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)  # the relative default must not depend on the CWD
+    assert load_weights() == DEFAULT_WEIGHTS
+
+
+def test_dbt_project_weight_defaults_match_config():
+    project = yaml.safe_load((warehouse.PROJECT_DIR / "dbt_project.yml").read_text("utf-8"))
+    assert project["vars"]["weights"] == load_weights()
+
+
+def test_load_weights_reads_given_file(tmp_path):
+    path = tmp_path / "scoring.yaml"
+    path.write_text(
+        "velocity: 1\noutlier: 0\nfit: 0\ncompetition: 0\nfreshness: 0\nmulti_bonus: 0\n",
+        encoding="utf-8",
+    )
+    assert load_weights(path)["velocity"] == 1
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "velocity: 0.3\n",  # missing keys
+        "velocity: high\noutlier: 0\nfit: 0\ncompetition: 0\nfreshness: 0\nmulti_bonus: 0\n",
+        "velocity: 0\noutlier: 0\nfit: 0\ncompetition: 0\nfreshness: 0\nmulti_bonus: 0\n"
+        "speed: 1\n",  # unknown key (typo) would be silently ignored by dbt
+    ],
+)
+def test_load_weights_rejects_invalid_files(tmp_path, body):
+    path = tmp_path / "scoring.yaml"
+    path.write_text(body, encoding="utf-8")
+    with pytest.raises(ValueError, match="scoring"):
+        load_weights(path)
+
+
+def test_run_dbt_passes_weights_as_vars(tmp_path, monkeypatch):
+    calls = []
+
+    def fake_run(cmd, **kwargs):
+        calls.append((cmd, kwargs))
+        return warehouse.subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(warehouse.subprocess, "run", fake_run)
+    settings = _settings(tmp_path)
+    run_dbt(settings, ["build"])
+    run_dbt(settings, ["build"], extra_vars={"weights": {**DEFAULT_WEIGHTS, "velocity": 0.5}})
+
+    for (cmd, kwargs), velocity in zip(calls, (0.30, 0.5), strict=True):
+        dbt_vars = json.loads(cmd[cmd.index("--vars") + 1])
+        assert dbt_vars["weights"]["velocity"] == velocity
+        assert dbt_vars["bronze_dir"] == settings.bronze_dir.as_posix()
+        assert kwargs["env"][WAREHOUSE_ENV] == settings.warehouse_path.as_posix()
+        assert Path(kwargs["cwd"]) == warehouse.PROJECT_DIR
+
+
+def test_run_dbt_failure_includes_output_tail(tmp_path, monkeypatch):
+    output = "\n".join(f"line {i}" for i in range(100))
+    monkeypatch.setattr(
+        warehouse.subprocess,
+        "run",
+        lambda cmd, **kwargs: warehouse.subprocess.CompletedProcess(cmd, 1, output, "boom"),
+    )
+    with pytest.raises(RuntimeError) as excinfo:
+        run_dbt(_settings(tmp_path), ["build"])
+    message = str(excinfo.value)
+    assert "dbt build failed" in message and "line 99\nboom" in message
+    assert "line 10\n" not in message
+
+
+def test_gold_on_fixtures(built):
+    rows = _query(
+        built,
+        """
+        select topic_key, content_line, language, platform, keywords
+        from gold.idea_candidates order by language, topic_key
+        """,
+    )
+    assert rows == [
+        ("lyric video", "lyrics", "en", "youtube", ["lyric", "video"]),
+        ("repo:acme-demo/alpha-box", "repos", "en", "github", ["alpha", "box", "self hosted"]),
+        (
+            "repo:acme-demo/beta-tool",
+            "repos",
+            "en",
+            "github",
+            ["beta", "tool", "notion alternative", "self hosted"],
+        ),
+        ("self hosted", "repos", "en", "github", ["self", "hosted", "notion alternative"]),
+        (
+            "red neuronal",
+            "educacion",
+            "es",
+            "youtube",
+            ["red", "neuronal", "inteligencia artificial", "python"],
+        ),
+    ]
+    # alpha-box: fastest repo (velocity_pct 1), outlier 0.5 (GitHub), fit 0.9, competition 1
+    (score,) = _query(
+        built,
+        "select score from gold.idea_candidates where topic_key = 'repo:acme-demo/alpha-box'",
+    )[0]
+    freshness = math.exp(-(22 + 22.5 / 24) / 7)  # created 11-01 10:00, observed 11-24 08:30
+    assert score == pytest.approx(
+        100 * (0.30 * 1 + 0.25 * 0.5 + 0.20 * 0.9 + 0.15 * 1 + 0.10 * freshness), abs=1e-3
+    )
+    (bad,) = _query(
+        built,
+        """
+        select count(*) from gold.idea_candidates
+        where not (score between 0 and 100)
+           or not (velocity between 0 and 1) or not (outlier between 0 and 1)
+           or not (freshness between 0 and 1) or not (competition between 0 and 1)
+        """,
+    )[0]
+    assert bad == 0
+    metrics = _query(
+        built,
+        "select platform, list(distinct metric_name order by metric_name) "
+        "from gold.idea_evidence group by 1 order by 1",
+    )
+    assert metrics == [
+        ("github", ["stars", "stars_per_day"]),
+        ("youtube", ["outlier_ratio", "views", "views_per_hour"]),
+    ]

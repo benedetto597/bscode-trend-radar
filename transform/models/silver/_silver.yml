@@ -115,6 +115,27 @@ models:
       - unique:
           column_name: "(topic_key || '|' || language || '|' || iso_week)"
 
+  - name: topic_items
+    description: >
+      Members of each topic in `topics`: the items carrying the topic's term in the same
+      language and ISO week (the candidate rule of `topics`, restricted to the topics that
+      survived collapsing and line assignment), or the repository itself for
+      `repo:<full_name>` topics. The singular test `assert_topic_items_match_topics` checks
+      that each topic has exactly `n_items` members.
+    columns:
+      - name: topic_key
+        data_tests: [not_null]
+      - name: item_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('items')
+                field: item_id
+    data_tests:
+      - unique:
+          column_name: "(topic_key || '|' || language || '|' || iso_week || '|' || item_id)"
+
 unit_tests:
   - name: test_items_language_fallback
     description: >
@@ -239,3 +260,99 @@ unit_tests:
         select 'repo:acme-demo/alpha-box' as topic_key, 'repos' as content_line,
                'en' as language, '2026-W48' as iso_week, 0.9 as fit,
                1 as n_items, 1 as n_channels, ['github'] as platforms
+
+  - name: test_topics_majority_line_and_unmatched
+    description: >
+      "web regalo": 2 of its 3 items lean productos, 1 leans educacion -> productos (the
+      majority wins over the alphabetical tie-break). "gato gracioso" matches no keyword ->
+      no row. "red neuronal" is covered 4/5 by "red neuronal python" (exactly 80%) and
+      collapses; "machine learning" is covered 3/4 (75%) and survives.
+    model: topics
+    given:
+      - input: ref('items')
+        rows:
+          - {item_id: i1, platform: youtube, language: es, iso_week: 2026-W48, owner_id: c1}
+          - {item_id: i2, platform: youtube, language: es, iso_week: 2026-W48, owner_id: c2}
+          - {item_id: i3, platform: youtube, language: es, iso_week: 2026-W48, owner_id: c3}
+          - {item_id: i4, platform: youtube, language: es, iso_week: 2026-W48, owner_id: c1}
+          - {item_id: i5, platform: youtube, language: es, iso_week: 2026-W48, owner_id: c2}
+          - {item_id: j1, platform: youtube, language: es, iso_week: 2026-W48, owner_id: c1}
+          - {item_id: j2, platform: youtube, language: es, iso_week: 2026-W48, owner_id: c1}
+          - {item_id: j3, platform: youtube, language: es, iso_week: 2026-W48, owner_id: c1}
+          - {item_id: j4, platform: youtube, language: es, iso_week: 2026-W48, owner_id: c1}
+          - {item_id: j5, platform: youtube, language: es, iso_week: 2026-W48, owner_id: c1}
+          - {item_id: k1, platform: youtube, language: es, iso_week: 2026-W48, owner_id: c2}
+          - {item_id: k2, platform: youtube, language: es, iso_week: 2026-W48, owner_id: c2}
+          - {item_id: k3, platform: youtube, language: es, iso_week: 2026-W48, owner_id: c2}
+          - {item_id: k4, platform: youtube, language: es, iso_week: 2026-W48, owner_id: c2}
+      - input: ref('item_terms')
+        rows:
+          - {item_id: i1, term: web regalo, term_kind: ngram}
+          - {item_id: i2, term: web regalo, term_kind: ngram}
+          - {item_id: i3, term: web regalo, term_kind: ngram}
+          # i3's heaviest keyword is educacion's "algoritmo" (single-item term, no topic)
+          - {item_id: i3, term: algoritmo animado, term_kind: ngram}
+          - {item_id: i4, term: gato gracioso, term_kind: tag}
+          - {item_id: i5, term: gato gracioso, term_kind: tag}
+          - {item_id: j1, term: red neuronal, term_kind: ngram}
+          - {item_id: j2, term: red neuronal, term_kind: ngram}
+          - {item_id: j3, term: red neuronal, term_kind: ngram}
+          - {item_id: j4, term: red neuronal, term_kind: ngram}
+          - {item_id: j5, term: red neuronal, term_kind: ngram}
+          - {item_id: j1, term: red neuronal python, term_kind: ngram}
+          - {item_id: j2, term: red neuronal python, term_kind: ngram}
+          - {item_id: j3, term: red neuronal python, term_kind: ngram}
+          - {item_id: j4, term: red neuronal python, term_kind: ngram}
+          - {item_id: k1, term: machine learning, term_kind: tag}
+          - {item_id: k2, term: machine learning, term_kind: tag}
+          - {item_id: k3, term: machine learning, term_kind: tag}
+          - {item_id: k4, term: machine learning, term_kind: tag}
+          - {item_id: k1, term: machine learning python, term_kind: ngram}
+          - {item_id: k2, term: machine learning python, term_kind: ngram}
+          - {item_id: k3, term: machine learning python, term_kind: ngram}
+      - input: ref('line_keywords')
+        rows:
+          - {content_line: productos, language: es, keyword: regalo, weight: 0.6}
+          - {content_line: educacion, language: es, keyword: algoritmo, weight: 1.0}
+          - {content_line: educacion, language: es, keyword: red neuronal, weight: 1.0}
+          - {content_line: educacion, language: es, keyword: machine learning, weight: 0.5}
+    expect:
+      rows:
+        # fit: every item matches "regalo" (0.6), including i3
+        - {topic_key: web regalo, content_line: productos, fit: 0.6, n_items: 3}
+        - {topic_key: red neuronal python, content_line: educacion, fit: 1.0, n_items: 4}
+        - {topic_key: machine learning, content_line: educacion, fit: 0.5, n_items: 4}
+        - {topic_key: machine learning python, content_line: educacion, fit: 0.5, n_items: 3}
+
+  - name: test_topic_items_members
+    description: >
+      A term topic holds the items carrying its term in the same language and week; a
+      repo topic holds its repository; items of collapsed or dropped topics are absent.
+    model: topic_items
+    given:
+      - input: ref('topics')
+        rows:
+          - {topic_key: red neuronal, language: es, iso_week: 2026-W48}
+          - {topic_key: "repo:acme-demo/alpha-box", language: en, iso_week: 2026-W48}
+      - input: ref('items')
+        rows:
+          - {item_id: a, language: es, iso_week: 2026-W48}
+          - {item_id: b, language: es, iso_week: 2026-W48}
+          # same term, other week / other language: not members
+          - {item_id: c, language: es, iso_week: 2026-W47}
+          - {item_id: d, language: en, iso_week: 2026-W48}
+          - {item_id: "github:acme-demo/alpha-box", language: en, iso_week: 2026-W48}
+      - input: ref('item_terms')
+        rows:
+          - {item_id: a, term: red neuronal, term_kind: ngram}
+          - {item_id: b, term: red neuronal, term_kind: tag}
+          - {item_id: b, term: red neuronal, term_kind: ngram}
+          - {item_id: c, term: red neuronal, term_kind: ngram}
+          - {item_id: d, term: red neuronal, term_kind: ngram}
+          - {item_id: a, term: gato gracioso, term_kind: tag}
+          - {item_id: "github:acme-demo/alpha-box", term: self hosted, term_kind: tag}
+    expect:
+      rows:
+        - {topic_key: red neuronal, language: es, iso_week: 2026-W48, item_id: a}
+        - {topic_key: red neuronal, language: es, iso_week: 2026-W48, item_id: b}
+        - {topic_key: "repo:acme-demo/alpha-box", language: en, iso_week: 2026-W48, item_id: "github:acme-demo/alpha-box"}

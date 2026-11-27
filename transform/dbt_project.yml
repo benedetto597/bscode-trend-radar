@@ -18,13 +18,15 @@ vars:
   # Always passed by bscode_radar.warehouse.run_dbt (POSIX paths); no data lives in the repo.
   bronze_dir: null
   manual_dir: null
-  # Scoring weights (gold); overridden from config/scoring.yaml by run_dbt.
+  # Scoring weights (gold): defaults for standalone dbt runs; run_dbt always passes the
+  # values of config/scoring.yaml. Keep both in sync.
   weights:
     velocity: 0.30
     outlier: 0.25
     fit: 0.20
     competition: 0.15
     freshness: 0.10
+    multi_bonus: 5
 
 models:
   radar:
@@ -34,6 +36,8 @@ models:
       +schema: staging
     silver:
       +schema: silver
+    gold:
+      +schema: gold
 
 seeds:
   radar:

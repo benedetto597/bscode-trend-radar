@@ -1,0 +1,348 @@
+version: 2
+
+models:
+  - name: item_features
+    description: >
+      Per-item score components in [0, 1].
+
+      `velocity_pct` / `outlier_pct`: percent_rank() of `velocity` / `outlier_raw` among the
+      items of the same source, language and ISO week that have a value; an item alone in
+      its group gets 1.0. A NULL `velocity` gives 0, a NULL `outlier_raw` (GitHub, or no
+      views) gives 0.5.
+
+      `freshness` = exp(-age_days / 7), age_days = seconds from `published_at` to
+      `observed_at` / 86400, floored at 0 (no now(): rebuilds are deterministic);
+      0.5 when `published_at` is NULL.
+    columns:
+      - name: item_id
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('items')
+                field: item_id
+      - name: velocity_pct
+        data_tests:
+          - not_null
+          - between:
+              arguments: {min_value: 0, max_value: 1}
+      - name: outlier_pct
+        data_tests:
+          - not_null
+          - between:
+              arguments: {min_value: 0, max_value: 1}
+      - name: freshness
+        data_tests:
+          - not_null
+          - between:
+              arguments: {min_value: 0, max_value: 1}
+
+  - name: idea_candidates
+    description: >
+      One scored idea candidate per topic (content line, language, topic, ISO week).
+
+      `velocity`, `outlier`, `freshness`: for each component, the mean of the topic's 3
+      highest item values (`item_features`). `fit` comes from `topics`. `competition` =
+      1 - percent_rank(n_channels) among the topics of the same line, language and week
+      (fewer distinct channels/owners = less competition; a topic alone gets 1.0). The
+      `vidiq_competition` CTE is the hook where Task 12 plugs vidIQ competition
+      (1 - competition / 100 when present).
+
+      `score` = least(100, 100 * sum(weight * component) + multi_bonus * is_multi), weights
+      from the `weights` var (config/scoring.yaml). Components are rounded to 6 decimals
+      and the score to 4, computed from the unrounded components.
+      `platform` is `multi` when the topic spans more than one platform.
+
+      `keywords`: the words of `topic_key` (for `repo:<owner>/<name>` topics, the repo name
+      lower-cased and split on `-`/`_`), then up to 3 tags of the topic's items, most
+      frequent first (ties alphabetical), leaving out the topic itself and repeated words.
+    columns:
+      - name: content_line
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [educacion, lyrics, productos, repos]
+      - name: language
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [es, en]
+      - name: topic_key
+        data_tests: [not_null]
+      - name: iso_week
+        data_tests: [not_null]
+      - name: platform
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [youtube, tiktok, instagram, facebook, github, multi]
+      - name: score
+        data_tests:
+          - not_null
+          - between:
+              arguments: {min_value: 0, max_value: 100}
+      - name: keywords
+        data_tests: [not_null]
+    data_tests:
+      - unique:
+          column_name: "(content_line || '|' || language || '|' || topic_key || '|' || iso_week)"
+
+  - name: idea_evidence
+    description: >
+      Metric evidence for each candidate: the topic's top 5 items by velocity (rank 1-5 by
+      `velocity_pct` desc, then raw `velocity` desc, then item_id; `velocity_pct` keeps a
+      multi-platform ranking comparable), one row per (topic, item, metric). Metrics:
+      YouTube `views_per_hour` (velocity), `views`, `outlier_ratio` (views / subscribers);
+      GitHub `stars`, `stars_per_day` (velocity). NULL metric values are left out.
+    columns:
+      - name: topic_key
+        data_tests: [not_null]
+      - name: rank
+        data_tests:
+          - not_null
+          - between:
+              arguments: {min_value: 1, max_value: 5}
+      - name: platform
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [youtube, tiktok, instagram, facebook, github]
+      - name: url
+        data_tests: [not_null]
+      - name: metric_name
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [views_per_hour, views, outlier_ratio, stars, stars_per_day]
+      - name: metric_value
+        data_tests: [not_null]
+    data_tests:
+      - unique:
+          column_name: >-
+            (content_line || '|' || language || '|' || topic_key || '|' || iso_week
+            || '|' || rank || '|' || metric_name)
+
+unit_tests:
+  - name: test_item_features_percentiles_and_freshness
+    description: >
+      Percentiles per (source, language, week) among non-NULL values; a lone item gets 1.0;
+      NULL velocity -> 0, NULL outlier -> 0.5; freshness decays over 7 days, NULL publish
+      date -> 0.5, a publish date after the observation counts as age 0.
+    model: item_features
+    given:
+      - input: ref('items')
+        rows:
+          - {item_id: a, source: youtube, language: es, iso_week: 2026-W48, velocity: 10, outlier_raw: 1, published_at: "2026-11-24 08:00:00", observed_at: "2026-11-24 08:00:00"}
+          - {item_id: b, source: youtube, language: es, iso_week: 2026-W48, velocity: 20, outlier_raw: null, published_at: "2026-11-17 08:00:00", observed_at: "2026-11-24 08:00:00"}
+          - {item_id: c, source: youtube, language: es, iso_week: 2026-W48, velocity: 30, outlier_raw: 3, published_at: null, observed_at: "2026-11-24 08:00:00"}
+          - {item_id: d, source: youtube, language: en, iso_week: 2026-W48, velocity: 5, outlier_raw: 2, published_at: "2026-11-25 08:00:00", observed_at: "2026-11-24 08:00:00"}
+          - {item_id: e, source: github, language: en, iso_week: 2026-W48, velocity: null, outlier_raw: null, published_at: "2026-11-10 08:00:00", observed_at: "2026-11-24 08:00:00"}
+    expect:
+      rows:
+        - {item_id: a, velocity_pct: 0.0, outlier_pct: 0.0, freshness: 1.0}
+        - {item_id: b, velocity_pct: 0.5, outlier_pct: 0.5, freshness: 0.36787944117144233}
+        - {item_id: c, velocity_pct: 1.0, outlier_pct: 1.0, freshness: 0.5}
+        - {item_id: d, velocity_pct: 1.0, outlier_pct: 1.0, freshness: 1.0}
+        - {item_id: e, velocity_pct: 0.0, outlier_pct: 0.5, freshness: 0.1353352832366127}
+
+  - name: test_top3_mean
+    description: Item components aggregate as the mean of the topic's 3 highest values.
+    model: idea_candidates
+    given:
+      - input: ref('topics')
+        rows:
+          - {topic_key: red neuronal, content_line: educacion, language: es, iso_week: 2026-W48, fit: 1.0, n_channels: 4, platforms: "['youtube']"}
+      - input: ref('topic_items')
+        rows:
+          - {topic_key: red neuronal, language: es, iso_week: 2026-W48, item_id: a}
+          - {topic_key: red neuronal, language: es, iso_week: 2026-W48, item_id: b}
+          - {topic_key: red neuronal, language: es, iso_week: 2026-W48, item_id: c}
+          - {topic_key: red neuronal, language: es, iso_week: 2026-W48, item_id: d}
+      - input: ref('item_features')
+        rows:
+          - {item_id: a, velocity_pct: 1.0, outlier_pct: 0.1, freshness: 0.4}
+          - {item_id: b, velocity_pct: 0.8, outlier_pct: 0.2, freshness: 0.3}
+          - {item_id: c, velocity_pct: 0.6, outlier_pct: 0.3, freshness: 0.2}
+          - {item_id: d, velocity_pct: 0.1, outlier_pct: 0.4, freshness: 0.1}
+      - input: ref('item_terms')
+        rows: []
+    expect:
+      rows:
+        - {topic_key: red neuronal, velocity: 0.8, outlier: 0.3, freshness: 0.3, platform: youtube}
+
+  - name: test_multi_bonus_capped
+    description: All components 1 on a multi-platform topic -> 100 + 5 capped at 100.
+    model: idea_candidates
+    given:
+      - input: ref('topics')
+        rows:
+          - {topic_key: self hosted, content_line: repos, language: en, iso_week: 2026-W48, fit: 1.0, n_channels: 2, platforms: "['github', 'youtube']"}
+      - input: ref('topic_items')
+        rows:
+          - {topic_key: self hosted, language: en, iso_week: 2026-W48, item_id: a}
+      - input: ref('item_features')
+        rows:
+          - {item_id: a, velocity_pct: 1.0, outlier_pct: 1.0, freshness: 1.0}
+      - input: ref('item_terms')
+        rows: []
+    expect:
+      rows:
+        - {topic_key: self hosted, platform: multi, competition: 1.0, score: 100.0}
+
+  - name: test_score_weights
+    description: >
+      Components 0.5 each on a single-platform topic -> 50.0; its neighbours (competition
+      1 and 0) move by 15 points either way.
+    model: idea_candidates
+    given:
+      - input: ref('topics')
+        rows:
+          - {topic_key: few, content_line: educacion, language: es, iso_week: 2026-W48, fit: 0.5, n_channels: 1, platforms: "['youtube']"}
+          - {topic_key: middle, content_line: educacion, language: es, iso_week: 2026-W48, fit: 0.5, n_channels: 2, platforms: "['youtube']"}
+          - {topic_key: crowded, content_line: educacion, language: es, iso_week: 2026-W48, fit: 0.5, n_channels: 3, platforms: "['youtube']"}
+      - input: ref('topic_items')
+        rows:
+          - {topic_key: few, language: es, iso_week: 2026-W48, item_id: a}
+          - {topic_key: middle, language: es, iso_week: 2026-W48, item_id: a}
+          - {topic_key: crowded, language: es, iso_week: 2026-W48, item_id: a}
+      - input: ref('item_features')
+        rows:
+          - {item_id: a, velocity_pct: 0.5, outlier_pct: 0.5, freshness: 0.5}
+      - input: ref('item_terms')
+        rows: []
+    expect:
+      rows:
+        - {topic_key: few, competition: 1.0, score: 57.5}
+        - {topic_key: middle, competition: 0.5, score: 50.0}
+        - {topic_key: crowded, competition: 0.0, score: 42.5}
+
+  - name: test_competition_inverse
+    description: >
+      competition = 1 - percent_rank(n_channels) within line + language + week: ties share
+      a value, other lines/languages are ranked apart, a topic alone gets 1.0.
+    model: idea_candidates
+    given:
+      - input: ref('topics')
+        rows:
+          - {topic_key: t1, content_line: educacion, language: es, iso_week: 2026-W48, fit: 1.0, n_channels: 1, platforms: "['youtube']"}
+          - {topic_key: t2, content_line: educacion, language: es, iso_week: 2026-W48, fit: 1.0, n_channels: 1, platforms: "['youtube']"}
+          - {topic_key: t3, content_line: educacion, language: es, iso_week: 2026-W48, fit: 1.0, n_channels: 4, platforms: "['youtube']"}
+          - {topic_key: t4, content_line: lyrics, language: es, iso_week: 2026-W48, fit: 1.0, n_channels: 9, platforms: "['youtube']"}
+          - {topic_key: t5, content_line: educacion, language: en, iso_week: 2026-W48, fit: 1.0, n_channels: 9, platforms: "['youtube']"}
+      - input: ref('topic_items')
+        rows: []
+      - input: ref('item_features')
+        rows: []
+      - input: ref('item_terms')
+        rows: []
+    expect:
+      rows:
+        - {topic_key: t1, competition: 1.0}
+        - {topic_key: t2, competition: 1.0}
+        - {topic_key: t3, competition: 0.0}
+        - {topic_key: t4, competition: 1.0}
+        - {topic_key: t5, competition: 1.0}
+
+  - name: test_keywords_topic_words_and_top_tags
+    description: >
+      Topic words, then the 3 most frequent tags (ties alphabetical) without the topic
+      itself or repeated words; repo topics use the repo name split on - and _.
+    model: idea_candidates
+    given:
+      - input: ref('topics')
+        rows:
+          - {topic_key: red neuronal, content_line: educacion, language: es, iso_week: 2026-W48, fit: 1.0, n_channels: 3, platforms: "['youtube']"}
+          - {topic_key: "repo:acme-demo/Alpha_box-kit", content_line: repos, language: en, iso_week: 2026-W48, fit: 1.0, n_channels: 1, platforms: "['github']"}
+      - input: ref('topic_items')
+        rows:
+          - {topic_key: red neuronal, language: es, iso_week: 2026-W48, item_id: a}
+          - {topic_key: red neuronal, language: es, iso_week: 2026-W48, item_id: b}
+          - {topic_key: red neuronal, language: es, iso_week: 2026-W48, item_id: c}
+          - {topic_key: "repo:acme-demo/Alpha_box-kit", language: en, iso_week: 2026-W48, item_id: "github:acme-demo/Alpha_box-kit"}
+      - input: ref('item_features')
+        rows:
+          - {item_id: a, velocity_pct: 1.0, outlier_pct: 1.0, freshness: 1.0}
+          - {item_id: b, velocity_pct: 1.0, outlier_pct: 1.0, freshness: 1.0}
+          - {item_id: c, velocity_pct: 1.0, outlier_pct: 1.0, freshness: 1.0}
+          - {item_id: "github:acme-demo/Alpha_box-kit", velocity_pct: 1.0, outlier_pct: 0.5, freshness: 1.0}
+      - input: ref('item_terms')
+        rows:
+          - {item_id: a, term: python, term_kind: tag}
+          - {item_id: b, term: python, term_kind: tag}
+          - {item_id: c, term: python, term_kind: tag}
+          - {item_id: a, term: ia, term_kind: tag}
+          - {item_id: b, term: ia, term_kind: tag}
+          - {item_id: a, term: red neuronal, term_kind: tag}
+          - {item_id: b, term: red neuronal, term_kind: tag}
+          - {item_id: a, term: neuronal, term_kind: tag}
+          - {item_id: b, term: neuronal, term_kind: tag}
+          - {item_id: b, term: tutorial, term_kind: tag}
+          - {item_id: c, term: zeta, term_kind: tag}
+          - {item_id: c, term: deep learning, term_kind: tag}
+          - {item_id: a, term: python avanzado, term_kind: ngram}
+          - {item_id: b, term: python avanzado, term_kind: ngram}
+          - {item_id: c, term: python avanzado, term_kind: ngram}
+          - {item_id: "github:acme-demo/Alpha_box-kit", term: self hosted, term_kind: tag}
+    expect:
+      rows:
+        - {topic_key: red neuronal, keywords: "['red', 'neuronal', 'python', 'ia', 'deep learning']"}
+        - {topic_key: "repo:acme-demo/Alpha_box-kit", keywords: "['alpha', 'box', 'kit', 'self hosted']"}
+
+  - name: test_idea_evidence_top5_metrics
+    description: >
+      Only the 5 fastest items of a topic are evidence, ranked 1-5; YouTube items yield
+      views_per_hour, views and outlier_ratio, GitHub items stars and stars_per_day.
+    model: idea_evidence
+    given:
+      - input: ref('topics')
+        rows:
+          - {topic_key: self hosted, content_line: repos, language: en, iso_week: 2026-W48}
+          - {topic_key: lyric video, content_line: lyrics, language: en, iso_week: 2026-W48}
+      - input: ref('topic_items')
+        rows:
+          - {topic_key: self hosted, language: en, iso_week: 2026-W48, item_id: g1}
+          - {topic_key: self hosted, language: en, iso_week: 2026-W48, item_id: g2}
+          - {topic_key: self hosted, language: en, iso_week: 2026-W48, item_id: g3}
+          - {topic_key: self hosted, language: en, iso_week: 2026-W48, item_id: g4}
+          - {topic_key: self hosted, language: en, iso_week: 2026-W48, item_id: g5}
+          - {topic_key: self hosted, language: en, iso_week: 2026-W48, item_id: g6}
+          - {topic_key: lyric video, language: en, iso_week: 2026-W48, item_id: y1}
+      - input: ref('item_features')
+        rows:
+          - {item_id: g1, velocity_pct: 0.0}
+          - {item_id: g2, velocity_pct: 1.0}
+          - {item_id: g3, velocity_pct: 0.8}
+          - {item_id: g4, velocity_pct: 0.6}
+          - {item_id: g5, velocity_pct: 0.4}
+          - {item_id: g6, velocity_pct: 0.2}
+          - {item_id: y1, velocity_pct: 1.0}
+      - input: ref('items')
+        rows:
+          - {item_id: g1, platform: github, url: u1, stars: 1, velocity: 0.5, observed_at: "2026-11-24 08:00:00"}
+          - {item_id: g2, platform: github, url: u2, stars: 60, velocity: 6.0, observed_at: "2026-11-24 08:00:00"}
+          - {item_id: g3, platform: github, url: u3, stars: 50, velocity: 5.0, observed_at: "2026-11-24 08:00:00"}
+          - {item_id: g4, platform: github, url: u4, stars: 40, velocity: 4.0, observed_at: "2026-11-24 08:00:00"}
+          - {item_id: g5, platform: github, url: u5, stars: 30, velocity: 3.0, observed_at: "2026-11-24 08:00:00"}
+          - {item_id: g6, platform: github, url: u6, stars: 20, velocity: null, observed_at: "2026-11-24 08:00:00"}
+          - {item_id: y1, platform: youtube, url: uy, views: 1200, velocity: 50.0, outlier_raw: 2.5, observed_at: "2026-11-24 08:00:00"}
+    expect:
+      rows:
+        - {topic_key: self hosted, content_line: repos, rank: 1, url: u2, metric_name: stars, metric_value: 60}
+        - {topic_key: self hosted, content_line: repos, rank: 1, url: u2, metric_name: stars_per_day, metric_value: 6.0}
+        - {topic_key: self hosted, content_line: repos, rank: 2, url: u3, metric_name: stars, metric_value: 50}
+        - {topic_key: self hosted, content_line: repos, rank: 2, url: u3, metric_name: stars_per_day, metric_value: 5.0}
+        - {topic_key: self hosted, content_line: repos, rank: 3, url: u4, metric_name: stars, metric_value: 40}
+        - {topic_key: self hosted, content_line: repos, rank: 3, url: u4, metric_name: stars_per_day, metric_value: 4.0}
+        - {topic_key: self hosted, content_line: repos, rank: 4, url: u5, metric_name: stars, metric_value: 30}
+        - {topic_key: self hosted, content_line: repos, rank: 4, url: u5, metric_name: stars_per_day, metric_value: 3.0}
+        # g6: velocity NULL -> stars only
+        - {topic_key: self hosted, content_line: repos, rank: 5, url: u6, metric_name: stars, metric_value: 20}
+        - {topic_key: lyric video, content_line: lyrics, rank: 1, url: uy, metric_name: views_per_hour, metric_value: 50.0}
+        - {topic_key: lyric video, content_line: lyrics, rank: 1, url: uy, metric_name: views, metric_value: 1200}
+        - {topic_key: lyric video, content_line: lyrics, rank: 1, url: uy, metric_name: outlier_ratio, metric_value: 2.5}
