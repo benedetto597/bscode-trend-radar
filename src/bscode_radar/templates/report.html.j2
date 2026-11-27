@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Radar semanal {{ week }}</title>
+<style>
+:root { --bg:#fafafa; --fg:#1b1b1f; --muted:#62626b; --card:#fff; --line:#e2e2e8; --accent:#3b5bdb; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#121214; --fg:#ececf0; --muted:#9a9aa5; --card:#1c1c20; --line:#303036; --accent:#8da2fb; }
+}
+body { background:var(--bg); color:var(--fg); font:16px/1.5 system-ui,sans-serif; margin:0; padding:24px 16px; }
+main { max-width:860px; margin:0 auto; }
+h1 { font-size:1.6rem; margin:0 0 4px; }
+h2 { font-size:1.2rem; margin:32px 0 8px; border-bottom:1px solid var(--line); padding-bottom:4px; }
+.muted { color:var(--muted); font-size:.9rem; }
+.idea { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px 14px; margin:10px 0; }
+.idea h3 { font-size:1rem; margin:0 0 4px; }
+.badge { display:inline-block; font-size:.75rem; font-weight:600; border:1px solid var(--line); border-radius:4px; padding:0 6px; margin-right:6px; color:var(--accent); }
+.score { float:right; font-weight:700; }
+ul { margin:4px 0 0; padding-left:20px; }
+a { color:var(--accent); overflow-wrap:anywhere; }
+footer { margin-top:40px; border-top:1px solid var(--line); padding-top:12px; }
+</style>
+</head>
+<body>
+<main>
+<h1>Radar semanal {{ week }}</h1>
+<p class="muted">Generado: {{ generated_at }}</p>
+{% for title, ideas in lines %}
+<section>
+<h2>{{ title }}</h2>
+{% if not ideas %}
+<p class="muted">Sin ideas esta semana</p>
+{% endif %}
+{% for i in ideas %}
+<article class="idea">
+<span class="score">{{ "%.1f"|format(i.score) }}</span>
+<h3><span class="badge">{{ i.language }}</span>{{ i.title }}</h3>
+<div class="muted">{{ i.status }} · {{ i.platform }}</div>
+{% if i.components %}
+<div class="muted">{% for k, v in i.components %}{{ k }} {{ "%.2f"|format(v) }}{{ " · " if not loop.last }}{% endfor %}</div>
+{% endif %}
+{% if i.metrics or i.links %}
+<ul>
+{% for m in i.metrics %}
+<li>{{ m }}</li>
+{% endfor %}
+{% for url in i.links %}
+<li><a href="{{ url }}" rel="noopener noreferrer">{{ url }}</a></li>
+{% endfor %}
+</ul>
+{% endif %}
+</article>
+{% endfor %}
+</section>
+{% endfor %}
+<footer>
+<p>vidIQ: {{ vidiq_used }}/{{ vidiq_cap }}<br>YouTube: {{ yt_units }}/{{ yt_cap }} units today</p>
+<p>Last data per source:</p>
+<ul>
+{% if last_data %}
+{% for source, at in last_data.items() %}
+<li>{{ source }}: {{ at }}</li>
+{% endfor %}
+{% else %}
+<li>no data</li>
+{% endif %}
+</ul>
+<p>Sources with no data this week: {{ silent_sources|join(", ") if silent_sources else "none" }}</p>
+</footer>
+</main>
+</body>
+</html>

@@ -30,6 +30,9 @@ radar = "bscode_radar.cli:app"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+bscode_radar = ["templates/*.j2"]
+
 [tool.ruff]
 line-length = 100
 src = ["src", "tests"]

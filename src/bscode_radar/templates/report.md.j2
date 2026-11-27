@@ -1,0 +1,41 @@
+# Radar semanal {{ week }}
+
+Generado: {{ generated_at }}
+
+{% for title, ideas in lines %}
+## {{ title }}
+
+{% if not ideas %}
+Sin ideas esta semana
+
+{% endif %}
+{% for i in ideas %}
+{{ loop.index }}. **{{ i.title }}** [{{ i.language }}] ({{ i.status }}, {{ i.platform }}) - score {{ "%.1f"|format(i.score) }}
+{% if i.components %}
+   - Componentes: {% for k, v in i.components %}{{ k }} {{ "%.2f"|format(v) }}{{ ", " if not loop.last }}{% endfor %}
+
+{% endif %}
+{% if i.metrics %}
+   - Métricas: {{ i.metrics|join("; ") }}
+{% endif %}
+{% for url in i.links %}
+   - Evidencia: <{{ url }}>
+{% endfor %}
+{% endfor %}
+
+{% endfor %}
+---
+
+vidIQ: {{ vidiq_used }}/{{ vidiq_cap }}
+YouTube: {{ yt_units }}/{{ yt_cap }} units today
+
+Last data per source:
+{% if last_data %}
+{% for source, at in last_data.items() %}
+- {{ source }}: {{ at }}
+{% endfor %}
+{% else %}
+- no data
+{% endif %}
+
+Sources with no data this week: {{ silent_sources|join(", ") if silent_sources else "none" }}
