@@ -193,7 +193,8 @@ def test_error_rolls_back(tmp_path):
 def test_waits_for_concurrent_writer(tmp_path):
     wh = make_warehouse(tmp_path / "wh.duckdb", [("educacion", "es", "a", WEEK, "youtube", 1.0)])
     db = tmp_path / "c.db"
-    other = connect_contract(db)
+    connect_contract(db).close()
+    other = sqlite3.connect(db, check_same_thread=False)
     other.execute("BEGIN IMMEDIATE")
 
     def release():
