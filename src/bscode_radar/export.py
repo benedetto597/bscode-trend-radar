@@ -1,0 +1,198 @@
+"""Weekly export of gold idea candidates into the shared contract `ideas` table."""
+
+import json
+import sqlite3
+import uuid
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+
+import duckdb
+
+from bscode_radar.contract import connect_contract
+
+NS = uuid.uuid5(uuid.NAMESPACE_DNS, "bscode-trend-radar")
+
+_TITLES: dict[tuple[str, str], str] = {
+    ("educacion", "es"): "¿Cómo funciona {topic}? Explicado en 60 segundos",
+    ("educacion", "en"): "How {topic} works, explained in 60 seconds",
+    ("lyrics", "es"): "{topic} — la letra escrita como código",
+    ("lyrics", "en"): "{topic}, but the lyrics are code",
+    ("productos", "es"): "Hice una web de regalo: {topic}",
+    ("productos", "en"): "I built a gift website: {topic}",
+    ("repos", "es"): "{topic}: el repo gratis que reemplaza una suscripción",
+    ("repos", "en"): "{topic}: the free repo that replaces a subscription",
+}
+_COMPONENTS = ("velocity", "outlier", "fit", "competition", "freshness")
+_LOCKED_STATUSES = ("selected", "used", "discarded")
+
+
+@dataclass
+class ExportResult:
+    inserted: int = 0
+    updated: int = 0
+    suppressed: int = 0
+    locked: int = 0
+    removed_stale: int = 0
+
+
+def iso_week(d: date) -> str:
+    year, week, _ = d.isocalendar()
+    return f"{year}-W{week:02d}"
+
+
+def idea_id(content_line: str, language: str, topic_key: str, week: str) -> str:
+    return str(uuid.uuid5(NS, f"{content_line}|{language}|{topic_key}|{week}"))
+
+
+def title_hint(content_line: str, language: str, topic_key: str) -> str:
+    topic = topic_key.removeprefix("repo:")
+    return _TITLES[(content_line, language)].format(topic=topic)
+
+
+def _iso_utc(value: datetime | str) -> str:
+    if isinstance(value, str):
+        value = datetime.fromisoformat(value)
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=UTC)
+    return value.astimezone(UTC).isoformat(timespec="seconds")
+
+
+def build_evidence(evidence_rows: list[dict], components: dict) -> list[dict]:
+    """URL elements (deduped by url), metric elements, and one score element."""
+    rows = sorted(evidence_rows, key=lambda r: r["rank"])
+    elements: list[dict] = []
+    seen: set[str] = set()
+    for r in rows:
+        if r["url"] not in seen:
+            seen.add(r["url"])
+            elements.append({"type": "url", "platform": r["platform"], "url": r["url"]})
+    for r in rows:
+        elements.append(
+            {
+                "type": "metric",
+                "platform": r["platform"],
+                "name": r["metric_name"],
+                "value": r["metric_value"],
+                "observed_at": _iso_utc(r["observed_at"]),
+            }
+        )
+    elements.append({"type": "score", "components": {k: components[k] for k in _COMPONENTS}})
+    return elements
+
+
+def _rows(con: duckdb.DuckDBPyConnection, sql: str, params: list) -> list[dict]:
+    cur = con.execute(sql, params)
+    names = [c[0] for c in cur.description]
+    return [dict(zip(names, r, strict=True)) for r in cur.fetchall()]
+
+
+def _load_week(warehouse_path: Path, week: str) -> tuple[list[dict], list[dict]]:
+    con = duckdb.connect(str(warehouse_path), read_only=True)
+    try:
+        cands = _rows(con, "SELECT * FROM idea_candidates WHERE iso_week = ?", [week])
+        evid = _rows(con, "SELECT * FROM idea_evidence WHERE iso_week = ?", [week])
+    finally:
+        con.close()
+    return cands, evid
+
+
+def _is_suppressed(conn: sqlite3.Connection, c: dict, prev_weeks: list[str]) -> bool:
+    ids = [idea_id(c["content_line"], c["language"], c["topic_key"], w) for w in prev_weeks]
+    id_marks = ",".join("?" * len(ids))
+    status_marks = ",".join("?" * len(_LOCKED_STATUSES))
+    row = conn.execute(
+        f"SELECT 1 FROM ideas WHERE id IN ({id_marks}) AND status IN ({status_marks}) LIMIT 1",
+        [*ids, *_LOCKED_STATUSES],
+    ).fetchone()
+    return row is not None
+
+
+def _upsert(conn: sqlite3.Connection, c: dict, evid_rows: list[dict], iid: str, created_at: str):
+    """Insert a new idea or refresh a `new` one. Returns 'inserted'/'updated'/'locked'."""
+    existing = conn.execute("SELECT status FROM ideas WHERE id = ?", [iid]).fetchone()
+    if existing is not None and existing["status"] != "new":
+        return "locked"
+    evidence = json.dumps(build_evidence(evid_rows, c), ensure_ascii=False)
+    keywords = json.dumps(list(c["keywords"] or []), ensure_ascii=False)
+    hint = title_hint(c["content_line"], c["language"], c["topic_key"])
+    if existing is None:
+        conn.execute(
+            "INSERT INTO ideas (id, created_at, platform, content_line, language,"
+            " title_hint, keywords, evidence, score, status)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'new')",
+            [
+                iid,
+                created_at,
+                c["platform"],
+                c["content_line"],
+                c["language"],
+                hint,
+                keywords,
+                evidence,
+                c["score"],
+            ],
+        )
+        return "inserted"
+    conn.execute(
+        "UPDATE ideas SET score = ?, evidence = ?, keywords = ?, title_hint = ?"
+        " WHERE id = ? AND status = 'new'",
+        [c["score"], evidence, keywords, hint, iid],
+    )
+    return "updated"
+
+
+def export_ideas(
+    warehouse_path: Path,
+    contract_db: Path,
+    now: datetime,
+    per_bucket: int = 10,
+    suppress_weeks: int = 8,
+) -> ExportResult:
+    now_utc = now.astimezone(UTC)
+    today = now_utc.date()
+    week = iso_week(today)
+    prev_weeks = [iso_week(today - timedelta(days=7 * k)) for k in range(1, suppress_weeks + 1)]
+    created_at = now_utc.isoformat(timespec="seconds")
+
+    cands, evid = _load_week(warehouse_path, week)
+    evid_by_key: dict[tuple, list[dict]] = {}
+    for e in evid:
+        evid_by_key.setdefault((e["content_line"], e["language"], e["topic_key"]), []).append(e)
+
+    result = ExportResult()
+    conn = connect_contract(contract_db)
+    try:
+        conn.execute("BEGIN")
+        buckets: dict[tuple[str, str], list[dict]] = {}
+        for c in cands:
+            if _is_suppressed(conn, c, prev_weeks):
+                result.suppressed += 1
+            else:
+                buckets.setdefault((c["content_line"], c["language"]), []).append(c)
+
+        kept_ids: set[str] = set()
+        for bucket in buckets.values():
+            bucket.sort(key=lambda c: (-c["score"], c["topic_key"]))
+            for c in bucket[:per_bucket]:
+                iid = idea_id(c["content_line"], c["language"], c["topic_key"], week)
+                kept_ids.add(iid)
+                key = (c["content_line"], c["language"], c["topic_key"])
+                outcome = _upsert(conn, c, evid_by_key.get(key, []), iid, created_at)
+                setattr(result, outcome, getattr(result, outcome) + 1)
+
+        for row in conn.execute("SELECT id, created_at FROM ideas WHERE status = 'new'").fetchall():
+            created = datetime.fromisoformat(row["created_at"])
+            if created.tzinfo is None:
+                created = created.replace(tzinfo=UTC)
+            if iso_week(created.astimezone(UTC).date()) != week or row["id"] in kept_ids:
+                continue
+            conn.execute("DELETE FROM ideas WHERE id = ? AND status = 'new'", [row["id"]])
+            result.removed_stale += 1
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+    return result
