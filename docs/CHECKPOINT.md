@@ -1,6 +1,6 @@
 # Checkpoint — bscode-trend-radar (phases 1–2)
 
-Updated: 2026-11-25 · Branch: `feat/phase1-2` · HEAD: `361eae9` · Working tree clean.
+Updated: 2026-11-26 · Branch: `feat/phase1-2` · HEAD: `bea1163` · Task 8 in progress.
 
 Plan: `docs/superpowers/plans/2026-11-24-bscode-trend-radar-phase1-2.md` (14 tasks), executed subagent-driven.
 Spec: `docs/superpowers/specs/2026-11-23-bscode-trend-radar-design.md`.
@@ -14,25 +14,15 @@ Detailed ledger (local, git-ignored): `.superpowers/sdd/2026-11-24-bscode-trend-
 | 3 Bronze store + ledger | 58f09df..d5a82b6 | review clean (atomic writes fix) |
 | 4 YouTube connector | d5a82b6..2d357de | review clean |
 | 5 GitHub connector | 2d357de..c8b4fbe | review clean |
-| 6 dbt staging + silver | c8b4fbe..361eae9 | **implemented, review interrupted** |
+| 6 dbt staging + silver | c8b4fbe..361eae9 | review clean (scoped, minors folded into 7) |
+| 7 Gold scoring | 4fe9e73..bea1163 | review clean (run_dbt now subprocess; hidden-subs outlier NULL) |
 
 Test suite at 361eae9: `pytest -q` 74 passed; `dbt build` on fixtures PASS=43.
 
 ## Pending — exact next step
-1. **Re-run the Task 6 review** (it was interrupted). Base `c8b4fbe`, head `361eae9`; diff package `.superpowers/sdd/.../review-c8b4fbe..361eae9.diff`. Scope it to three risks:
-   - `run_dbt` closes dbt-duckdb's connection through the private `DuckDBConnectionManager._ENV`. Check how fragile that is and whether there is a public alternative (subprocess `dbt`, adapter cleanup).
-   - Topic-discovery SQL matches the brief: support ≥2 per language+week, collapse at ≥80%, majority line, GitHub `repo:` topics with support 1. Unit tests must pin each rule.
-   - An empty bronze dir builds cleanly with 0 rows.
-2. Then Tasks 7–14 in order:
-   - 7 gold scoring
-   - 8 export to `ideas`
-   - 9 purge at 30 days
-   - 10 report
-   - 11 CLI + daily schedule
-   - 12 vidIQ batch
-   - 13 manual CSV
-   - 14 docs/README/publish
-3. Final whole-branch review, then decide on merge/PR.
+1. Task 8 export to `ideas` (in progress; review after — risky). If interrupted: check `git log` for a `feat: weekly export` commit; if absent, re-dispatch Task 8 from its brief.
+2. Then Tasks 9 purge (review), 10 report, 11 CLI + daily schedule, 12 vidIQ batch (review), 13 manual CSV, 14 docs/README/publish.
+3. Final whole-branch review, then merge/PR decision.
 
 ## Rulings already taken (see the ledger for the rest)
 - vidIQ raw outputs + manifest go to `RADAR_DATA_DIR/vidiq_inbox/<date>/`, and `ingest_vidiq` wraps them into bronze envelopes.
