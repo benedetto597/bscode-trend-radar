@@ -1,6 +1,6 @@
 # Checkpoint — bscode-trend-radar (phases 1–2)
 
-Updated: 2026-11-26 · Branch: `feat/phase1-2` · HEAD: `bea1163` · Task 8 in progress.
+Updated: 2026-11-26 · Branch: `feat/phase1-2` · HEAD: `b88c96e` · Task 12a next.
 
 Plan: `docs/superpowers/plans/2026-11-24-bscode-trend-radar-phase1-2.md` (14 tasks), executed subagent-driven.
 Spec: `docs/superpowers/specs/2026-11-23-bscode-trend-radar-design.md`.
@@ -16,13 +16,19 @@ Detailed ledger (local, git-ignored): `.superpowers/sdd/2026-11-24-bscode-trend-
 | 5 GitHub connector | 2d357de..c8b4fbe | review clean |
 | 6 dbt staging + silver | c8b4fbe..361eae9 | review clean (scoped, minors folded into 7) |
 | 7 Gold scoring | 4fe9e73..bea1163 | review clean (run_dbt now subprocess; hidden-subs outlier NULL) |
+| 8 Export to `ideas` | 9dcfe20..22fbe61 | review clean (BEGIN IMMEDIATE) |
+| 9 Purge 30 days | 22fbe61..e958fda | review clean |
+| 10 Weekly report | e958fda..609b509 | done (no task review) |
+| 11 CLI + daily task scripts | 609b509..b88c96e | done (no task review; scripts not installed) |
 
-Test suite at 361eae9: `pytest -q` 74 passed; `dbt build` on fixtures PASS=43.
+Test suite at b88c96e: `pytest -q` 116 passed.
 
 ## Pending — exact next step
-1. Task 8 export to `ideas` (in progress; review after — risky). If interrupted: check `git log` for a `feat: weekly export` commit; if absent, re-dispatch Task 8 from its brief.
-2. Then Tasks 9 purge (review), 10 report, 11 CLI + daily schedule, 12 vidIQ batch (review), 13 manual CSV, 14 docs/README/publish.
-3. Final whole-branch review, then merge/PR decision.
+1. Task 12a: vidIQ plan_week/ledger/ingest_vidiq + config/vidiq_mix.yaml + scripts/vidiq/weekly-task.md (envelope params must include `tool`, purge depends on it). No real vidIQ calls.
+2. Task 13 manual CSV; Task 14 docs/sources.md + README (no publish).
+3. Ask Edgar (one batch): YouTube API key, install daily task, first vidIQ batch ≤30 credits, weekly Claude scheduled task, public repo.
+4. Task 12b after approval: real batch → fixtures → stg_vidiq__items + vidIQ competition hook → `radar run --weekly`.
+5. Final whole-branch review (most capable model), then merge/PR.
 
 ## Rulings already taken (see the ledger for the rest)
 - vidIQ raw outputs + manifest go to `RADAR_DATA_DIR/vidiq_inbox/<date>/`, and `ingest_vidiq` wraps them into bronze envelopes.
