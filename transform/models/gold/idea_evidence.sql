@@ -46,15 +46,15 @@ metrics as (
     select ranked.*, m.metric_name, m.metric_value
     from ranked
     cross join unnest(
-        case ranked.platform
-            when 'youtube' then [
+        case
+            when ranked.platform = 'github' then [
+                {'metric_name': 'stars', 'metric_value': cast(ranked.stars as double)},
+                {'metric_name': 'stars_per_day', 'metric_value': ranked.velocity}
+            ]
+            else [
                 {'metric_name': 'views_per_hour', 'metric_value': ranked.velocity},
                 {'metric_name': 'views', 'metric_value': cast(ranked.views as double)},
                 {'metric_name': 'outlier_ratio', 'metric_value': ranked.outlier_raw}
-            ]
-            when 'github' then [
-                {'metric_name': 'stars', 'metric_value': cast(ranked.stars as double)},
-                {'metric_name': 'stars_per_day', 'metric_value': ranked.velocity}
             ]
         end
     ) as u (m)
@@ -72,4 +72,3 @@ select
     metric_value,
     observed_at
 from metrics
-where metric_value is not null

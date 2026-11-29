@@ -1,5 +1,6 @@
 """Regression: export + report must read the real dbt schemas (gold/silver), not `main`."""
 
+import json
 import shutil
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -37,9 +38,13 @@ def test_dbt_build_then_export_and_report(tmp_path):
     conn = connect_contract(settings.contract_db)
     try:
         count = conn.execute("SELECT count(*) FROM ideas").fetchone()[0]
+        evidences = [json.loads(r[0]) for r in conn.execute("SELECT evidence FROM ideas")]
     finally:
         conn.close()
     assert count >= 1
+    for evidence in evidences:
+        assert any(e["type"] == "url" for e in evidence)
+        assert all(e["value"] is not None for e in evidence if e["type"] == "metric")
 
     ledger = Ledger(settings.ledger_path)
     md_path, _ = render_report(settings, ledger, now)

@@ -96,8 +96,10 @@ models:
       Metric evidence for each candidate: the topic's top 5 items by velocity (rank 1-5 by
       `velocity_pct` desc, then raw `velocity` desc, then item_id; `velocity_pct` keeps a
       multi-platform ranking comparable), one row per (topic, item, metric). Metrics:
-      YouTube `views_per_hour` (velocity), `views`, `outlier_ratio` (views / subscribers);
-      GitHub `stars`, `stars_per_day` (velocity). NULL metric values are left out.
+      every non-GitHub item (YouTube, TikTok, Instagram, Facebook) `views_per_hour` (velocity),
+      `views`, `outlier_ratio` (views / subscribers); GitHub `stars`, `stars_per_day`
+      (velocity). A NULL metric_value is kept so the item's url is always present as
+      evidence; the exporter skips NULL metrics.
     columns:
       - name: topic_key
         data_tests: [not_null]
@@ -121,7 +123,6 @@ models:
               arguments:
                 values: [views_per_hour, views, outlier_ratio, stars, stars_per_day]
       - name: metric_value
-        data_tests: [not_null]
     data_tests:
       - unique:
           column_name: >-
@@ -344,6 +345,7 @@ unit_tests:
         rows:
           - {topic_key: self hosted, content_line: repos, language: en, iso_week: 2026-W48}
           - {topic_key: lyric video, content_line: lyrics, language: en, iso_week: 2026-W48}
+          - {topic_key: dance short, content_line: shorts, language: en, iso_week: 2026-W48}
       - input: ref('topic_items')
         rows:
           - {topic_key: self hosted, language: en, iso_week: 2026-W48, item_id: g1}
@@ -353,6 +355,8 @@ unit_tests:
           - {topic_key: self hosted, language: en, iso_week: 2026-W48, item_id: g5}
           - {topic_key: self hosted, language: en, iso_week: 2026-W48, item_id: g6}
           - {topic_key: lyric video, language: en, iso_week: 2026-W48, item_id: y1}
+          - {topic_key: dance short, language: en, iso_week: 2026-W48, item_id: t1}
+          - {topic_key: dance short, language: en, iso_week: 2026-W48, item_id: i1}
       - input: ref('item_features')
         rows:
           - {item_id: g1, velocity_pct: 0.0}
@@ -362,6 +366,8 @@ unit_tests:
           - {item_id: g5, velocity_pct: 0.4}
           - {item_id: g6, velocity_pct: 0.2}
           - {item_id: y1, velocity_pct: 1.0}
+          - {item_id: t1, velocity_pct: 1.0}
+          - {item_id: i1, velocity_pct: 0.5}
       - input: ref('items')
         rows:
           - {item_id: g1, platform: github, url: u1, stars: 1, velocity: 0.5, observed_at: "2026-11-24 08:00:00"}
@@ -371,6 +377,8 @@ unit_tests:
           - {item_id: g5, platform: github, url: u5, stars: 30, velocity: 3.0, observed_at: "2026-11-24 08:00:00"}
           - {item_id: g6, platform: github, url: u6, stars: 20, velocity: null, observed_at: "2026-11-24 08:00:00"}
           - {item_id: y1, platform: youtube, url: uy, views: 1200, velocity: 50.0, outlier_raw: 2.5, observed_at: "2026-11-24 08:00:00"}
+          - {item_id: t1, platform: tiktok, url: ut, views: 900, velocity: 30.0, outlier_raw: 4.0, observed_at: "2026-11-24 08:00:00"}
+          - {item_id: i1, platform: instagram, url: ui, views: 500, velocity: null, outlier_raw: 1.5, observed_at: "2026-11-24 08:00:00"}
     expect:
       rows:
         - {topic_key: self hosted, content_line: repos, rank: 1, url: u2, metric_name: stars, metric_value: 60}
@@ -381,8 +389,17 @@ unit_tests:
         - {topic_key: self hosted, content_line: repos, rank: 3, url: u4, metric_name: stars_per_day, metric_value: 4.0}
         - {topic_key: self hosted, content_line: repos, rank: 4, url: u5, metric_name: stars, metric_value: 30}
         - {topic_key: self hosted, content_line: repos, rank: 4, url: u5, metric_name: stars_per_day, metric_value: 3.0}
-        # g6: velocity NULL -> stars only
+        # g6: velocity NULL -> the row is kept (url stays evidence), the exporter skips it
         - {topic_key: self hosted, content_line: repos, rank: 5, url: u6, metric_name: stars, metric_value: 20}
+        - {topic_key: self hosted, content_line: repos, rank: 5, url: u6, metric_name: stars_per_day, metric_value: null}
         - {topic_key: lyric video, content_line: lyrics, rank: 1, url: uy, metric_name: views_per_hour, metric_value: 50.0}
         - {topic_key: lyric video, content_line: lyrics, rank: 1, url: uy, metric_name: views, metric_value: 1200}
         - {topic_key: lyric video, content_line: lyrics, rank: 1, url: uy, metric_name: outlier_ratio, metric_value: 2.5}
+        # tiktok: same three metrics as youtube
+        - {topic_key: dance short, content_line: shorts, rank: 1, url: ut, metric_name: views_per_hour, metric_value: 30.0}
+        - {topic_key: dance short, content_line: shorts, rank: 1, url: ut, metric_name: views, metric_value: 900}
+        - {topic_key: dance short, content_line: shorts, rank: 1, url: ut, metric_name: outlier_ratio, metric_value: 4.0}
+        # instagram with NULL views_per_hour: the NULL row is kept, the other two metrics present
+        - {topic_key: dance short, content_line: shorts, rank: 2, url: ui, metric_name: views_per_hour, metric_value: null}
+        - {topic_key: dance short, content_line: shorts, rank: 2, url: ui, metric_name: views, metric_value: 500}
+        - {topic_key: dance short, content_line: shorts, rank: 2, url: ui, metric_name: outlier_ratio, metric_value: 1.5}

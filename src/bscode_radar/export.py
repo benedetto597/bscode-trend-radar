@@ -70,6 +70,8 @@ def build_evidence(evidence_rows: list[dict], components: dict) -> list[dict]:
             seen.add(r["url"])
             elements.append({"type": "url", "platform": r["platform"], "url": r["url"]})
     for r in rows:
+        if r["metric_value"] is None:  # kept in gold so the url survives; no null metrics exported
+            continue
         elements.append(
             {
                 "type": "metric",

@@ -180,6 +180,18 @@ def test_build_evidence_standalone():
     assert build_evidence([], comps) == [{"type": "score", "components": comps}]
 
 
+def test_build_evidence_keeps_url_but_skips_null_metrics():
+    comps = {"velocity": 1, "outlier": 2, "fit": 3, "competition": 4, "freshness": 5}
+    base = {"rank": 1, "platform": "instagram", "url": "u", "observed_at": "2026-11-25T08:30:00"}
+    rows = [
+        {**base, "metric_name": "views_per_hour", "metric_value": None},
+        {**base, "metric_name": "views", "metric_value": 500.0},
+    ]
+    out = build_evidence(rows, comps)
+    assert [e["type"] for e in out] == ["url", "metric", "score"]
+    assert out[1]["name"] == "views"
+
+
 def test_error_rolls_back(tmp_path):
     wh = make_warehouse(
         tmp_path / "wh.duckdb",
