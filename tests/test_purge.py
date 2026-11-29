@@ -80,14 +80,22 @@ def test_vidiq_empty_dir_removed(tmp_path):
 def test_reports_by_iso_week(tmp_path):
     s = make_settings(tmp_path)
     s.reports_dir.mkdir(parents=True)
-    # cutoff 2026-10-27 (Tue). 2026-W43 Sunday = 2026-10-25 < cutoff -> deleted.
-    # 2026-W44 Sunday = 2026-11-01 -> kept.
-    for name in ("2026-W43.md", "2026-W43.html", "2026-W44.md", "notes.txt", "2026-Wxx.md"):
+    # cutoff 2026-10-27 (Tue). Retention counts from the week's Monday (its oldest data):
+    # W43 Mon 10-19 and W44 Mon 10-26 are older than the cutoff -> deleted; W45 Mon 11-02 kept.
+    names = (
+        "2026-W43.md",
+        "2026-W43.html",
+        "2026-W44.md",
+        "2026-W45.md",
+        "notes.txt",
+        "2026-Wxx.md",
+    )
+    for name in names:
         (s.reports_dir / name).write_text("x")
     res = purge(s, NOW)
-    assert res.reports == 2
+    assert res.reports == 3
     left = sorted(p.name for p in s.reports_dir.iterdir())
-    assert left == ["2026-W44.md", "2026-Wxx.md", "notes.txt"]
+    assert left == ["2026-W45.md", "2026-Wxx.md", "notes.txt"]
 
 
 def seed_ideas(s: Settings, rows: list[tuple[str, str, str, str]]) -> None:
@@ -174,3 +182,40 @@ def test_idempotent(tmp_path):
     first = purge(s, NOW)
     assert first == PurgeResult(bronze_files=1, reports=1, ideas_scrubbed=1)
     assert purge(s, NOW) == PurgeResult(0, 0, 0)
+
+
+def test_purges_old_youtube_vidiq_inbox_files_only(tmp_path):
+    s = make_settings(tmp_path)
+    old = s.vidiq_inbox_dir / ago(40).date().isoformat()
+    recent = s.vidiq_inbox_dir / ago(5).date().isoformat()
+    for d in (old, recent):
+        d.mkdir(parents=True)
+        for tool in sorted(YT_VIDIQ_TOOLS) + ["vidiq_keyword_research"]:
+            (d / f"{tool}-0123456789abcdef.txt").write_text("{}")
+        for name in ("plan.json", "manifest.json", "ingested.json"):
+            (d / name).write_text("[]")
+    res = purge(s, NOW)
+    assert res.bronze_files == 3
+    assert sorted(p.name for p in old.iterdir()) == [
+        "ingested.json",
+        "manifest.json",
+        "plan.json",
+        "vidiq_keyword_research-0123456789abcdef.txt",
+    ]
+    assert len(list(recent.iterdir())) == 7
+    assert purge(s, NOW).bronze_files == 0
+
+
+def test_scrubs_stale_metric_in_recent_idea_by_observed_at(tmp_path):
+    s = make_settings(tmp_path)
+    evidence = [
+        EVID[0],
+        {**EVID[2], "observed_at": ago(35).isoformat()},  # observed 35d ago, idea only 5d old
+        {**EVID[2], "name": "likes", "observed_at": ago(2).isoformat()},
+        {**EVID[2], "name": "noobs"},  # no observed_at: kept while the idea is young
+        EVID[3],
+    ]
+    seed_ideas(s, [("young", ago(5).isoformat(timespec="seconds"), json.dumps(evidence), "new")])
+    assert purge(s, NOW).ideas_scrubbed == 1
+    kept = json.loads(read_ideas(s)["young"]["evidence"])
+    assert kept == [evidence[0], evidence[2], evidence[3], evidence[4]]

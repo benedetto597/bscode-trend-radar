@@ -1,4 +1,4 @@
-"""30-day retention for YouTube public data (bronze, vidIQ YouTube responses, reports, ideas)."""
+"""30-day retention for YouTube public data (bronze, vidIQ inbox/bronze, reports, ideas)."""
 
 from __future__ import annotations
 
@@ -76,6 +76,22 @@ def _purge_vidiq_bronze(bronze_dir: Path, cutoff: date) -> int:
     return deleted
 
 
+def _inbox_tool(path: Path) -> str:
+    """Tool name of an inbox response file named `<tool>-<key16>.txt`."""
+    return path.stem.rsplit("-", 1)[0]
+
+
+def _purge_vidiq_inbox(inbox_dir: Path, cutoff: date) -> int:
+    """Delete raw YouTube-derived vidIQ responses; plan/manifest/ingested files are kept."""
+    deleted = 0
+    for d in _old_date_dirs(inbox_dir, cutoff):
+        for f in sorted(d.iterdir()):
+            if f.is_file() and f.suffix == ".txt" and _inbox_tool(f) in YT_VIDIQ_TOOLS:
+                f.unlink()
+                deleted += 1
+    return deleted
+
+
 def _purge_reports(reports_dir: Path, cutoff: date) -> int:
     if not reports_dir.is_dir():
         return 0
@@ -85,13 +101,25 @@ def _purge_reports(reports_dir: Path, cutoff: date) -> int:
         if not f.is_file() or not m:
             continue
         try:
-            sunday = date.fromisocalendar(int(m[1]), int(m[2]), 7)
+            monday = date.fromisocalendar(int(m[1]), int(m[2]), 1)
         except ValueError:
             continue
-        if sunday < cutoff:
+        if monday < cutoff:  # a report holds data observed from the week's Monday on
             f.unlink()
             deleted += 1
     return deleted
+
+
+def _parse_ts(value: object) -> datetime | None:
+    try:
+        ts = datetime.fromisoformat(str(value))
+    except ValueError:
+        return None
+    return ts if ts.tzinfo else ts.replace(tzinfo=UTC)
+
+
+def _is_yt_metric(e: object) -> bool:
+    return isinstance(e, dict) and e.get("type") == "metric" and e.get("platform") == "youtube"
 
 
 def _scrub_ideas(contract_db: Path, threshold: datetime) -> int:
@@ -106,23 +134,21 @@ def _scrub_ideas(contract_db: Path, threshold: datetime) -> int:
                 created = datetime.fromisoformat(row["created_at"])
                 if created.tzinfo is None:
                     created = created.replace(tzinfo=UTC)
-                if created >= threshold:
-                    continue
                 evidence = json.loads(row["evidence"])
                 if not isinstance(evidence, list):
                     raise ValueError("evidence is not a list")
             except (TypeError, ValueError):
                 log.warning("purge: skipping idea %s with malformed created_at/evidence", row["id"])
                 continue
-            kept = [
-                e
-                for e in evidence
-                if not (
-                    isinstance(e, dict)
-                    and e.get("type") == "metric"
-                    and e.get("platform") == "youtube"
-                )
-            ]
+            idea_old = created < threshold
+
+            def expired(e: object, idea_old: bool = idea_old) -> bool:
+                if not _is_yt_metric(e):
+                    return False
+                observed = _parse_ts(e.get("observed_at"))  # type: ignore[union-attr]
+                return idea_old or (observed is not None and observed < threshold)
+
+            kept = [e for e in evidence if not expired(e)]
             if len(kept) == len(evidence):
                 continue
             conn.execute(
@@ -144,6 +170,7 @@ def purge(settings: Settings, now: datetime, days: int = 30) -> PurgeResult:
     cutoff = now_utc.date() - timedelta(days=days)
     bronze_files = _purge_youtube_bronze(settings.bronze_dir, cutoff)
     bronze_files += _purge_vidiq_bronze(settings.bronze_dir, cutoff)
+    bronze_files += _purge_vidiq_inbox(settings.vidiq_inbox_dir, cutoff)
     reports = _purge_reports(settings.reports_dir, cutoff)
     ideas = _scrub_ideas(settings.contract_db, now_utc - timedelta(days=days))
     return PurgeResult(bronze_files=bronze_files, reports=reports, ideas_scrubbed=ideas)
