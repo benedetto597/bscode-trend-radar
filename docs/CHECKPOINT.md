@@ -1,6 +1,6 @@
 # Checkpoint — bscode-trend-radar (phases 1–2)
 
-Updated: 2026-11-27 · Branch: `feat/phase1-2` · HEAD: `732b2a0` · Waiting on Edgar's approvals for Task 12b.
+Updated: 2026-11-28 · Branch: `feat/phase1-2` · HEAD: `b3448e9` · All tasks done; final review next.
 
 Plan: `docs/superpowers/plans/2026-11-24-bscode-trend-radar-phase1-2.md` (14 tasks), executed subagent-driven.
 Spec: `docs/superpowers/specs/2026-11-23-bscode-trend-radar-design.md`.
@@ -23,13 +23,14 @@ Detailed ledger (local, git-ignored): `.superpowers/sdd/2026-11-24-bscode-trend-
 | 12a vidIQ planner + ingest | 4165424..ac236c8 | review clean (1 fix round: one plan per ISO week, per-dir dedupe, credits always booked) |
 | 13 Manual CSV | e9c8187..af738e2 | done (no task review) |
 | 14 docs/sources.md + README | ac236c8..732b2a0 | done (not published) |
+| 12b vidIQ batch + parsing | 128e787..b3448e9 | first real batch 30 credits (150→120); 28 ideas exported with GitHub/TikTok/Instagram/YouTube evidence |
 
-Test suite at 732b2a0: `pytest -q` 150 passed; ruff clean; gitleaks clean.
+Test suite at b3448e9: `pytest -q` 211 passed; ruff clean.
 
 ## Pending — exact next step
-1. Edgar approves (one batch): YouTube API key in `.env`; install daily Windows task; first real vidIQ batch ≤30 credits; weekly Claude scheduled task; public repo `benedetto597/bscode-trend-radar`; review `config/seeds.yaml`, `config/vidiq_mix.yaml`, `transform/seeds/line_keywords.csv`.
-2. Task 12b: before the batch, make weekly-task.md write a manifest marker BEFORE each paid call and make the blocked-plan CLI message explain recovery (delete `<inbox>/<date>/plan.json`). Then run the batch per weekly-task.md → copy trimmed samples to `tests/fixtures/vidiq/` → `stg_vidiq__items` + vidIQ competition in the `vidiq_competition` CTE → `radar run --weekly` → ideas with tiktok/instagram evidence.
-3. Final whole-branch review (most capable model) + one fix wave; then finishing-a-development-branch (merge/PR).
+1. Final whole-branch review (most capable model) of a46e98b..HEAD scope = whole branch from df1219a; one fix wave; include the deferred minors listed in the ledger.
+2. finishing-a-development-branch: merge to main / PR — ask Edgar.
+3. Edgar's pending approvals: YouTube API key; install daily task; weekly Claude scheduled task (vidIQ); public repo; review seeds/line_keywords/vidiq_mix (lyrics topics are noisy, rising keywords off-niche).
 
 ## Rulings already taken (see the ledger for the rest)
 - vidIQ raw outputs + manifest go to `RADAR_DATA_DIR/vidiq_inbox/<date>/`, and `ingest_vidiq` wraps them into bronze envelopes.
