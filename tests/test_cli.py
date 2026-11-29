@@ -215,3 +215,16 @@ def test_vidiq_plan_blocked_is_noop_exit_0(calls, monkeypatch, tmp_path):
     result = runner.invoke(cli.app, ["vidiq", "plan"])
     assert result.exit_code == 0, result.output
     assert f"plan: {existing}" in result.output
+
+
+def test_vidiq_plan_blocked_by_pending_plan_prints_recovery_hint(calls, monkeypatch, tmp_path):
+    pending = tmp_path / "2026-11-24" / "plan.json"
+    pending.parent.mkdir()
+    pending.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(cli, "Ledger", lambda path: SimpleNamespace())
+    monkeypatch.setattr(cli, "plan_blocker", lambda *a: pending)
+    result = runner.invoke(cli.app, ["vidiq", "plan"])
+    assert result.exit_code == 0, result.output
+    assert "If that plan was abandoned (the task never ran), delete" in result.output
+    assert str(pending) in result.output.split("delete", 1)[1]
+    assert "re-run." in result.output

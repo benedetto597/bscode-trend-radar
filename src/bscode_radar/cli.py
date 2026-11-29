@@ -203,6 +203,10 @@ def vidiq_plan(ctx: typer.Context) -> None:
         if blocker is not None:
             typer.echo(f"plan: {blocker}")
             typer.echo("no new plan: one plan per ISO week and none may be pending")
+            if not (blocker.parent / "manifest.json").is_file():
+                typer.echo(
+                    f"If that plan was abandoned (the task never ran), delete {blocker} and re-run."
+                )
             return
         used = ledger.vidiq_credits_in_cycle(now, settings.vidiq_cycle_reset_day)
         budget = max(0, min(settings.vidiq_weekly_target, settings.vidiq_cycle_credit_cap - used))

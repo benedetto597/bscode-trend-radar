@@ -168,6 +168,54 @@ def test_ingest_writes_bronze_with_tool_param_and_ledger(settings, ledger):
     assert ledger.vidiq_called_since(call.key, NOW - timedelta(days=1))
 
 
+def _mark_started(manifest, *, balance_before=150):
+    row = json.loads(manifest.read_text(encoding="utf-8"))
+    row[0].update(status="started", balance_before=balance_before, balance_after=None)
+    manifest.write_text(json.dumps(row), encoding="utf-8")
+
+
+def test_started_entry_without_file_books_cost_flags_no_bronze(settings, ledger):
+    call, manifest = stage(settings, ledger)
+    Path(call.target_file).unlink()
+    _mark_started(manifest)
+    result = ingest_vidiq(settings, ledger, NOW)
+    assert result.units_used == 5
+    assert result.files_written == 0
+    assert f"incomplete:{call.key}" in result.skipped
+    assert ledger.vidiq_credits_in_cycle(NOW) == 5
+    bronze = bronze_path(
+        settings.bronze_dir, "vidiq", call.tool, {"tool": call.tool, "args": call.args}, NOW.date()
+    )
+    assert not bronze.exists()
+
+
+def test_started_entry_with_empty_file_writes_no_bronze(settings, ledger):
+    call, manifest = stage(settings, ledger, tool_out="")
+    _mark_started(manifest)
+    result = ingest_vidiq(settings, ledger, NOW)
+    assert (result.files_written, result.units_used) == (0, 5)
+    assert f"incomplete:{call.key}" in result.skipped
+
+
+def test_started_entry_with_file_writes_bronze_and_flags(settings, ledger):
+    call, manifest = stage(settings, ledger)
+    _mark_started(manifest)
+    result = ingest_vidiq(settings, ledger, NOW)
+    assert (result.files_written, result.units_used) == (1, 5)
+    assert f"incomplete:{call.key}" in result.skipped
+    assert ledger.vidiq_called_since(call.key, NOW - timedelta(days=1))
+    assert ingest_vidiq(settings, ledger, NOW).units_used == 0  # idempotent
+
+
+def test_done_status_behaves_like_legacy(settings, ledger):
+    _, manifest = stage(settings, ledger)
+    row = json.loads(manifest.read_text(encoding="utf-8"))
+    row[0]["status"] = "done"
+    manifest.write_text(json.dumps(row), encoding="utf-8")
+    result = ingest_vidiq(settings, ledger, NOW)
+    assert (result.files_written, result.units_used, result.skipped) == (1, 5, [])
+
+
 def test_ingest_keeps_non_json_as_string(settings, ledger):
     stage(settings, ledger, tool_out="plain text, not json")
     ingest_vidiq(settings, ledger, NOW)

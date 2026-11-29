@@ -188,16 +188,21 @@ def ingest_vidiq(settings: Settings, ledger: Ledger, now: datetime) -> IngestRes
                 continue
             raw_path = Path(entry.get("file") or "")
             target = Path(call.target_file)
-            if raw_path.resolve() != target.resolve() or not target.is_file():
+            started = entry.get("status") == "started"
+            if raw_path.resolve() != target.resolve():
                 result.skipped.append(f"missing_file:{key}")
                 continue
-            raw = target.read_text(encoding="utf-8")
-            try:
-                payload: object = json.loads(raw)
-            except ValueError:
-                payload = raw
+            has_output = target.is_file() and (target.stat().st_size > 0 or not started)
+            if not has_output and not started:
+                result.skipped.append(f"missing_file:{key}")
+                continue
             before, after = entry.get("balance_before"), entry.get("balance_after")
-            if before is not None and after is not None:
+            if started:
+                # Crashed after (maybe) spending: book the planned cost conservatively.
+                after = None
+                credits = call.cost
+                result.skipped.append(f"incomplete:{key}")
+            elif before is not None and after is not None:
                 credits = max(0, before - after)
             else:
                 credits = call.cost
@@ -205,17 +210,23 @@ def ingest_vidiq(settings: Settings, ledger: Ledger, now: datetime) -> IngestRes
                 result.skipped.append(f"credit_overrun:{key}")
             elif credits != call.cost:
                 result.skipped.append(f"credit_mismatch:{key}")
-            write_bronze(
-                settings.bronze_dir,
-                "vidiq",
-                call.tool,
-                {"tool": call.tool, "args": call.args},
-                payload,
-                now,
-            )
+            if has_output:
+                raw = target.read_text(encoding="utf-8")
+                try:
+                    payload: object = json.loads(raw)
+                except ValueError:
+                    payload = raw
+                write_bronze(
+                    settings.bronze_dir,
+                    "vidiq",
+                    call.tool,
+                    {"tool": call.tool, "args": call.args},
+                    payload,
+                    now,
+                )
+                result.files_written += 1
             ledger.record_vidiq(key, call.tool, credits, before, after, now)
             done.add(key)
             done_file.write_text(json.dumps(sorted(done)), encoding="utf-8")
-            result.files_written += 1
             result.units_used += credits
     return result
