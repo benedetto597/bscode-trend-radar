@@ -39,6 +39,10 @@ class Settings:
         return self.radar_data_dir / "warehouse.duckdb"
 
     @property
+    def derived_dir(self) -> Path:
+        return self.radar_data_dir / "derived"
+
+    @property
     def ledger_path(self) -> Path:
         return self.radar_data_dir / "ledgers" / "ledger.db"
 

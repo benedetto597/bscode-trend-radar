@@ -12,6 +12,7 @@ from pathlib import Path
 import yaml
 
 from bscode_radar.bronze import ensure_sentinels
+from bscode_radar.derived import build_vidiq_derived
 from bscode_radar.settings import Settings
 
 # Resolved from the package location, not the CWD: <repo>/src/bscode_radar/warehouse.py.
@@ -46,13 +47,15 @@ def load_weights(path: Path = Path("config/scoring.yaml")) -> dict:
 def run_dbt(settings: Settings, args: list[str], extra_vars: dict | None = None) -> None:
     """Run dbt with `args` (e.g. ["build"]); raise RuntimeError if dbt does not succeed.
 
-    Vars: bronze/manual dirs and `weights` from config/scoring.yaml; `extra_vars` override.
+    Vars: bronze/manual/derived dirs and `weights` from config/scoring.yaml; `extra_vars` override.
     """
     ensure_sentinels(settings.bronze_dir, settings.manual_dir)
     settings.warehouse_path.parent.mkdir(parents=True, exist_ok=True)
+    build_vidiq_derived(settings)
     dbt_vars = {
         "bronze_dir": settings.bronze_dir.as_posix(),
         "manual_dir": settings.manual_dir.as_posix(),
+        "derived_dir": settings.derived_dir.as_posix(),
         "weights": load_weights(),
         **(extra_vars or {}),
     }

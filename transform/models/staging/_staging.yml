@@ -77,3 +77,37 @@ models:
     description: >
       Manual CSV rows dropped by stg_manual__items. The singular test
       `assert_no_rejected_manual_rows` warns when this model is not empty.
+
+  - name: stg_vidiq__items
+    description: >
+      One row per vidIQ item per observation, read from `derived/vidiq_items.jsonl`
+      (rewritten from the vidIQ bronze envelopes by `build_vidiq_derived` before every dbt
+      run; the file may be empty). `item_id` = 'vidiq:<platform>:' || md5(url).
+    columns:
+      - name: item_id
+        data_tests: [not_null]
+      - name: platform
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [youtube, tiktok, instagram]
+      - name: url
+        data_tests: [not_null]
+      - name: language
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [es, en]
+      - name: observed_at
+        data_tests: [not_null]
+
+  - name: stg_vidiq__keywords
+    description: >
+      One row per vidIQ keyword_research row per observation, read from
+      `derived/vidiq_keywords.jsonl` (may be empty). `volume` and `competition` are vidIQ's
+      0-100 scores, `growth_pct` the period percent change.
+    columns:
+      - name: keyword
+        data_tests: [not_null]
+      - name: observed_at
+        data_tests: [not_null]

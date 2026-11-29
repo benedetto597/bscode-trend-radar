@@ -1,0 +1,122 @@
+## Instagram
+
+**@creator_a** — "Which method is best? Try it at 👉 creator_a.com #sorting #satisfying #simulation #math"
+   2.3M views (1.1x their median of 2.2M) · 11.8K followers · posted 2026-11-05
+   https://www.instagram.com/reel/FakeReel01
+   **reel_concept**: A visual demonstration comparing different computer science sorting algorithms as they organize a randomized data set.
+   **niche**: Technology
+   **hook_0_3s**:
+     visual: Immediate onset of a multicolored bar graph rearranging itself.
+     text: 1 Tim Sort 46 operations
+     audio: Rapid rhythmic mechanical data beeping.
+   **format**:
+     style: Data visualization
+     intended_value: Education
+     is_looped: true
+     template: A series of distinct items undergoes a standardized automated process while an on-screen counter tracks the effort. Each segment concludes when the set is successfully organized or fails, creating a repetitive, satisfying visual loop that prompts viewer comparison.
+   **effort**:
+     time: within a day
+     barrier: Requires programming knowledge to code the sorting visualization simulation.
+   **execution**:
+     pacing: Moderate
+     text_overlays: Static text
+     visual_changes: Moderate
+   **audio**:
+     audio_mix: Raw/Ambient
+     sfx_present: true
+   **audience**:
+     culture_region: Global
+     audience_is_global: true
+     demographics: STEM students, developers, and tech enthusiasts, primarily aged 18-35.
+
+**@creator_b** — "Which strategy would you pick?
+
+#algorithms #simulation #satisfying
+
+DFS follows a path, then backtr..."
+   244.6K views (5.6x their median of 44K) · 7.6K followers · 31s · posted 2026-11-23
+   https://www.instagram.com/reel/FakeReel02
+   **reel_concept**: An animation comparing the visual pathfinding efficiency of a DFS algorithm versus an 'Explorer' algorithm within a circular boundary.
+   **niche**: Technology
+   **hook_0_3s**:
+     visual: A split-screen circular display showing two distinct algorithmic processes beginning simultaneously from the center.
+     text: DFS EXPLORER
+     audio: Soft, ambient synthetic electronic texture.
+   **format**:
+     style: Screen recording/Animation
+     intended_value: Education
+     is_looped: true
+     template: A split-screen visual comparison displays two distinct methods or algorithms executing simultaneously. The clip shows progress or pathfinding filling a defined space, ending with a specific call to action to follow for more content.
+   **effort**:
+     time: within a day
+     barrier: Requires technical skill to script and render algorithmic visualizations.
+   **execution**:
+     pacing: Fast
+     text_overlays: Static text
+     visual_changes: Moderate
+   **audio**:
+     audio_mix: Raw/Ambient
+     sfx_present: true
+   **audience**:
+     culture_region: Global tech and developer community.
+     audience_is_global: true
+     demographics: Primarily young adults (18-35), including students and software engineers, with a gender-neutral skew.
+
+## TikTok
+
+**@creator_c** — "How do we feel about bogo sort? 🤔 try it at 👉 creator_a.com #sorting #sort #simulation"
+   2.6M views (13.0x their median of 199.8K) · 7K followers · 23s · posted 2026-11-11
+   https://www.tiktok.com/@creator_c/video/7700000000000000003
+   **tiktok_concept**: A visual simulation comparing the efficiency of various sorting algorithms against Bogo Sort in a head-to-head format.
+   **niche**: Tech and Education
+   **hook_0_3s**:
+     visual: A split-screen visualization of two sets of colorful horizontal bars instantly begins to move/sort upon video start.
+     text: Round 1 Bubble Sort vs Bogo Sort
+     audio: A digital ticking or rhythmic beat associated with the sorting simulation.
+   **format**:
+     style: Screen recording / Data visualization
+     intended_value: Education
+     is_looped: false
+     template: side-by-side data visualization simulation
+   **effort**:
+     time: within a day
+   **execution**:
+     pacing: Fast (heavy edits)
+     text_overlays: Dynamic captions
+     visual_changes: High (many cuts/zooms)
+   **audio**:
+     audio_mix: Raw/Ambient
+     sfx_present: true
+   **audience**:
+     culture_region: Global (Tech-literate)
+     audience_is_global: true
+     demographics: Likely 18-35, skewed male, interest in STEM/Programming.
+
+**@creator_d** — "Bogo sort vs quick sort, who are you betting on? 🤔 #sortingalgorithm #bogosort #coding #programming ... #computerscience #fyp"
+   197.1K views (28.2x their median of 7K) · 3.2K followers · 27s · posted 2026-11-17
+   https://www.tiktok.com/@creator_d/video/7700000000000000004
+   **tiktok_concept**: A visual demonstration comparing the speed of two computer sorting algorithms as they attempt to unscramble an image.
+   **niche**: Technology
+   **hook_0_3s**:
+     visual: Split-screen video showing two pixelated images of the same artwork simultaneously starting to sort.
+     text: CAN BOGO SORT WIN?
+     audio: Upbeat, rhythmic electronic music starts immediately.
+   **format**:
+     style: split screen
+     intended_value: Education
+     is_looped: true
+     template: side-by-side algorithmic competition
+   **effort**:
+     time: within a week
+     barrier: requires custom programming or data visualization script to render the sorting process
+   **execution**:
+     pacing: Moderate
+     text_overlays: Guiding text
+     visual_changes: Moderate
+   **audio**:
+     audio_mix: Music only
+     sfx_present: false
+   **audience**:
+     culture_region: Global/English-speaking tech community
+     audience_is_global: true
+     demographics: Likely young adults (18-35), predominantly male, interested in STEM/coding.

@@ -45,9 +45,9 @@ models:
       `velocity`, `outlier`, `freshness`: for each component, the mean of the topic's 3
       highest item values (`item_features`). `fit` comes from `topics`. `competition` =
       1 - percent_rank(n_channels) among the topics of the same line, language and week
-      (fewer distinct channels/owners = less competition; a topic alone gets 1.0). The
-      `vidiq_competition` CTE is the hook where Task 12 plugs vidIQ competition
-      (1 - competition / 100 when present).
+      (fewer distinct channels/owners = less competition; a topic alone gets 1.0). When
+      vidIQ keyword_research has a row whose normalized keyword equals the topic_key (same
+      language, latest observation), competition = 1 - competition / 100 instead.
 
       `score` = least(100, 100 * sum(weight * component) + multi_bonus * is_multi), weights
       from the `weights` var (config/scoring.yaml). Components are rounded to 6 decimals
@@ -170,6 +170,8 @@ unit_tests:
           - {item_id: b, velocity_pct: 0.8, outlier_pct: 0.2, freshness: 0.3}
           - {item_id: c, velocity_pct: 0.6, outlier_pct: 0.3, freshness: 0.2}
           - {item_id: d, velocity_pct: 0.1, outlier_pct: 0.4, freshness: 0.1}
+      - input: ref('stg_vidiq__keywords')
+        rows: []
       - input: ref('item_terms')
         rows: []
     expect:
@@ -189,6 +191,8 @@ unit_tests:
       - input: ref('item_features')
         rows:
           - {item_id: a, velocity_pct: 1.0, outlier_pct: 1.0, freshness: 1.0}
+      - input: ref('stg_vidiq__keywords')
+        rows: []
       - input: ref('item_terms')
         rows: []
     expect:
@@ -214,6 +218,8 @@ unit_tests:
       - input: ref('item_features')
         rows:
           - {item_id: a, velocity_pct: 0.5, outlier_pct: 0.5, freshness: 0.5}
+      - input: ref('stg_vidiq__keywords')
+        rows: []
       - input: ref('item_terms')
         rows: []
     expect:
@@ -239,6 +245,8 @@ unit_tests:
         rows: []
       - input: ref('item_features')
         rows: []
+      - input: ref('stg_vidiq__keywords')
+        rows: []
       - input: ref('item_terms')
         rows: []
     expect:
@@ -248,6 +256,36 @@ unit_tests:
         - {topic_key: t3, competition: 0.0}
         - {topic_key: t4, competition: 1.0}
         - {topic_key: t5, competition: 1.0}
+
+  - name: test_competition_from_vidiq_keyword
+    description: >
+      A topic whose normalized text equals a vidIQ keyword (same language) takes
+      competition = 1 - vidIQ competition / 100, using the latest observation; accents and
+      case are normalized; other topics, other languages and rows without competition keep
+      the channel proxy.
+    model: idea_candidates
+    given:
+      - input: ref('topics')
+        rows:
+          - {topic_key: gta capitulo 2, content_line: educacion, language: es, iso_week: 2026-W48, fit: 1.0, n_channels: 1, platforms: "['tiktok']"}
+          - {topic_key: red neuronal, content_line: educacion, language: es, iso_week: 2026-W48, fit: 1.0, n_channels: 4, platforms: "['youtube']"}
+          - {topic_key: gta capitulo 2, content_line: educacion, language: en, iso_week: 2026-W48, fit: 1.0, n_channels: 1, platforms: "['youtube']"}
+      - input: ref('topic_items')
+        rows: []
+      - input: ref('item_features')
+        rows: []
+      - input: ref('stg_vidiq__keywords')
+        rows:
+          - {keyword: GTA Capítulo 2, language: es, competition: 80, observed_at: "2026-11-22 00:00:00"}
+          - {keyword: GTA Capítulo 2, language: es, competition: 50, observed_at: "2026-11-29 00:00:00"}
+          - {keyword: red neuronal, language: es, competition: null, observed_at: "2026-11-29 00:00:00"}
+      - input: ref('item_terms')
+        rows: []
+    expect:
+      rows:
+        - {topic_key: gta capitulo 2, language: es, competition: 0.5}
+        - {topic_key: red neuronal, language: es, competition: 0.0}
+        - {topic_key: gta capitulo 2, language: en, competition: 1.0}
 
   - name: test_keywords_topic_words_and_top_tags
     description: >
@@ -271,6 +309,8 @@ unit_tests:
           - {item_id: b, velocity_pct: 1.0, outlier_pct: 1.0, freshness: 1.0}
           - {item_id: c, velocity_pct: 1.0, outlier_pct: 1.0, freshness: 1.0}
           - {item_id: "github:acme-demo/Alpha_box-kit", velocity_pct: 1.0, outlier_pct: 0.5, freshness: 1.0}
+      - input: ref('stg_vidiq__keywords')
+        rows: []
       - input: ref('item_terms')
         rows:
           - {item_id: a, term: python, term_kind: tag}

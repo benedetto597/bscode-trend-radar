@@ -27,6 +27,12 @@ models:
       is `published_at` when present, else the current date; `velocity` = views / hours
       since publication up to today (floored at 1) when both are present, else NULL;
       `outlier_raw` = views / followers when followers > 0, else NULL; owner fields NULL.
+      vidIQ items (source `vidiq`, `item_id` = 'vidiq:<platform>:' || md5(url), platform
+      youtube/tiktok/instagram): latest observation per item; `velocity` = vidIQ's
+      views/hour when present, else views / hours since publication (floored at 1);
+      `outlier_raw` = vidIQ's breakout multiple vs the creator's median (NULL when absent);
+      `owner_id` = handle / channel id, `owner_followers` = followers. TikTok sounds are
+      items without views or publication date.
       `iso_week` is the ISO week (`%G-W%V`) of the latest observation. `tags` holds the
       YouTube tags or GitHub topics as published (extra column feeding `item_terms`).
     columns:
@@ -37,7 +43,7 @@ models:
           - not_null
           - accepted_values:
               arguments:
-                values: [youtube, github, manual]
+                values: [youtube, github, manual, vidiq]
       - name: platform
         data_tests:
           - not_null
@@ -161,6 +167,8 @@ unit_tests:
         rows: []
       - input: ref('stg_manual__items')
         rows: []
+      - input: ref('stg_vidiq__items')
+        rows: []
       - input: ref('stg_github__repos')
         rows: []
     expect:
@@ -182,6 +190,8 @@ unit_tests:
       - input: ref('stg_youtube__channels')
         rows: []
       - input: ref('stg_manual__items')
+        rows: []
+      - input: ref('stg_vidiq__items')
         rows: []
       - input: ref('stg_github__repos')
         rows:
@@ -214,6 +224,8 @@ unit_tests:
           - {channel_id: c_hidden, subscriber_count: null, observed_at: "2026-11-24 08:00:00"}
       - input: ref('stg_manual__items')
         rows: []
+      - input: ref('stg_vidiq__items')
+        rows: []
       - input: ref('stg_github__repos')
         rows: []
     expect:
@@ -236,6 +248,8 @@ unit_tests:
         rows: []
       - input: ref('stg_github__repos')
         rows: []
+      - input: ref('stg_vidiq__items')
+        rows: []
       - input: ref('stg_manual__items')
         rows:
           - {item_id: "manual:a", platform: tiktok, url: "https://x.test/a", title: Rutina de estudio, language: es, views: 1000, followers: 100, published_at: "2020-01-01 00:00:00", observed_at: "2020-01-01 00:00:00"}
@@ -244,6 +258,33 @@ unit_tests:
       rows:
         - {item_id: "manual:a", source: manual, platform: tiktok, language: es, owner_id: null, owner_followers: null, outlier_raw: 10.0, iso_week: "2020-W01"}
         - {item_id: "manual:b", source: manual, platform: github, language: en, owner_id: null, owner_followers: null, outlier_raw: null, iso_week: "2026-W48"}
+
+  - name: test_vidiq_outlier_item_parsed
+    description: >
+      vidIQ items keep the latest observation per item_id; velocity is views_per_hour when
+      present, else views per hour since publication (floored at 1 h); outlier_raw is the
+      breakout multiple; followers and owner pass through.
+    model: items
+    given:
+      - input: ref('stg_youtube__videos')
+        rows: []
+      - input: ref('stg_youtube__channels')
+        rows: []
+      - input: ref('stg_manual__items')
+        rows: []
+      - input: ref('stg_github__repos')
+        rows: []
+      - input: ref('stg_vidiq__items')
+        rows:
+          - {item_id: "vidiq:tiktok:a", tool: t, platform: tiktok, url: "https://x.test/a", title: Sorting simulation, owner_id: creator_a, views: 2400, followers: 100, outlier_score: 59.1, views_per_hour: null, published_at: "2026-11-23 00:00:00", language: en, tags: "['sorting']", observed_at: "2026-11-23 10:00:00"}
+          - {item_id: "vidiq:tiktok:a", tool: t, platform: tiktok, url: "https://x.test/a", title: Sorting simulation, owner_id: creator_a, views: 4800, followers: 120, outlier_score: 59.1, views_per_hour: null, published_at: "2026-11-23 00:00:00", language: en, tags: "['sorting']", observed_at: "2026-11-24 00:00:00"}
+          - {item_id: "vidiq:youtube:b", tool: t, platform: youtube, url: "https://x.test/b", title: Algoritmos, owner_id: UCfake, views: 14500, followers: 5900, outlier_score: 116, views_per_hour: 17.1, published_at: "2026-10-23 00:00:00", language: es, tags: "[]", observed_at: "2026-11-24 00:00:00"}
+          - {item_id: "vidiq:tiktok:c", tool: t, platform: tiktok, url: "https://x.test/c", title: "sound: x by y", owner_id: y, views: null, followers: null, outlier_score: null, views_per_hour: 236500, published_at: null, language: en, tags: "[]", observed_at: "2026-11-24 00:00:00"}
+    expect:
+      rows:
+        - {item_id: "vidiq:tiktok:a", platform: tiktok, language: en, views: 4800, owner_id: creator_a, owner_followers: 120, velocity: 200.0, outlier_raw: 59.1}
+        - {item_id: "vidiq:youtube:b", platform: youtube, language: es, views: 14500, owner_id: UCfake, owner_followers: 5900, velocity: 17.1, outlier_raw: 116.0}
+        - {item_id: "vidiq:tiktok:c", platform: tiktok, language: en, views: null, owner_id: y, owner_followers: null, velocity: 236500.0, outlier_raw: null}
 
   - name: test_item_terms_strip_accents_and_stopwords
     model: item_terms

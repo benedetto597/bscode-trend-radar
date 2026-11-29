@@ -50,15 +50,16 @@ channel_competition as (
     from topics
 ),
 
--- HOOK (Task 12): vidIQ keyword_research competition (0-100) per topic. When present it
--- replaces the proxy as 1 - competition / 100. Empty until the vidIQ source exists.
+-- vidIQ keyword_research competition (0-100): the most recent row whose normalized keyword
+-- equals the topic_key (same normalization as item_terms) in the same language.
 vidiq_competition as (
     select
-        cast(null as varchar) as topic_key,
-        cast(null as varchar) as language,
-        cast(null as varchar) as iso_week,
-        cast(null as double) as competition
-    where false
+        {{ normalize_text('keyword') }} as topic_key,
+        language,
+        arg_max(competition, observed_at) as competition
+    from {{ ref('stg_vidiq__keywords') }}
+    where competition is not null and keyword is not null
+    group by 1, 2
 ),
 
 competition as (
@@ -66,13 +67,17 @@ competition as (
         p.topic_key,
         p.language,
         p.iso_week,
-        coalesce(1 - v.competition / 100.0, p.competition) as competition
+        -- (DuckDB's greatest() skips NULLs, so the unmatched-row case is explicit)
+        case
+            when v.competition is not null
+                then 1 - least(greatest(v.competition, 0), 100) / 100.0
+            else p.competition
+        end as competition
     from channel_competition as p
     left join vidiq_competition as v
         on
             v.topic_key = p.topic_key
             and v.language = p.language
-            and v.iso_week = p.iso_week
 ),
 
 -- Keywords: the topic's own words (repo topics: the repo name split on - and _) ...

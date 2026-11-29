@@ -18,6 +18,7 @@ vars:
   # Always passed by bscode_radar.warehouse.run_dbt (POSIX paths); no data lives in the repo.
   bronze_dir: null
   manual_dir: null
+  derived_dir: null
   # Scoring weights (gold): defaults for standalone dbt runs; run_dbt always passes the
   # values of config/scoring.yaml. Keep both in sync.
   weights:

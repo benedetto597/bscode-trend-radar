@@ -3,7 +3,7 @@ import json
 import math
 import os
 import shutil
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
 import duckdb
@@ -11,6 +11,7 @@ import pytest
 import yaml
 
 from bscode_radar import warehouse
+from bscode_radar.bronze import write_bronze
 from bscode_radar.settings import Settings
 from bscode_radar.warehouse import WAREHOUSE_ENV, load_weights, run_dbt
 
@@ -383,3 +384,52 @@ def test_manual_row_without_optional_fields(tmp_path):
         "timestamp) from silver.items where source = 'manual'",
     )
     assert rows == [(None, None, None, None, True)]
+
+
+def _search_block(handle: str, n: int) -> str:
+    return (
+        f'**@{handle}** \u2014 "Sorting algorithm visualized #algorithm"\n'
+        f"   {n}.0K views (30.0x their median of 1K) \u00b7 2K followers \u00b7 20s "
+        "\u00b7 posted 2026-11-27\n"
+        f"   https://www.tiktok.com/@{handle}/video/{n}\n"
+        "   **tiktok_concept**: demo\n\n"
+    )
+
+
+def test_vidiq_items_reach_topics_and_candidates(tmp_path):
+    settings = _settings(tmp_path)
+    observed = datetime(2026, 11, 28, 12, 0, tzinfo=UTC)
+    search = "## TikTok\n\n" + _search_block("creator_a", 100) + _search_block("creator_b", 200)
+    keywords = (
+        "| keyword | language | volume | competition | periodPercentChange |\n"
+        "|---|---|---|---|---|\n| Sorting Algorithm Visualized | en | 80 | 20 | +10.0% |\n"
+    )
+    for tool, args, payload in (
+        ("vidiq_instagram_tiktok_outlier_search", {"descriptionLanguage": ["en"]}, search),
+        ("vidiq_keyword_research", {"language": "en"}, keywords),
+    ):
+        write_bronze(
+            settings.bronze_dir, "vidiq", tool, {"tool": tool, "args": args}, payload, observed
+        )
+    run_dbt(settings, ["build", *QUIET])
+    items = _query(
+        settings,
+        "select source, platform, language, views, owner_followers, outlier_raw "
+        "from silver.items order by views",
+    )
+    assert items == [
+        ("vidiq", "tiktok", "en", 100000, 2000, 30.0),
+        ("vidiq", "tiktok", "en", 200000, 2000, 30.0),
+    ]
+    topic = _query(
+        settings,
+        "select content_line, platforms from silver.topics "
+        "where topic_key = 'sorting algorithm visualized'",
+    )
+    assert topic == [("educacion", ["tiktok"])]
+    cand = _query(
+        settings,
+        "select platform, competition from gold.idea_candidates "
+        "where topic_key = 'sorting algorithm visualized'",
+    )
+    assert cand == [("tiktok", 0.8)]  # 1 - 20/100 from the vidIQ keyword row

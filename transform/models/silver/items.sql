@@ -172,12 +172,48 @@ manual_items as (
     from {{ ref('stg_manual__items') }}
 ),
 
+-- vidIQ --------------------------------------------------------------------------------
+
+-- Latest observation per item; velocity is vidIQ's views/hour when given, else views per
+-- hour since publication (floored at 1 h). Followers feed outlier_raw like manual items:
+-- vidIQ's own breakout multiple (vs the creator's median) is the outlier signal.
+vidiq_items as (
+    select
+        item_id,
+        'vidiq' as source,
+        platform,
+        url,
+        title,
+        language,
+        published_at,
+        observed_at,
+        views,
+        cast(null as bigint) as likes,
+        cast(null as bigint) as comments,
+        owner_id,
+        followers as owner_followers,
+        cast(null as bigint) as stars,
+        coalesce(
+            views_per_hour,
+            case
+                when views is not null and published_at is not null
+                    then views / greatest(epoch(observed_at - published_at) / 3600.0, 1.0)
+            end
+        ) as velocity,
+        outlier_score as outlier_raw,
+        tags
+    from {{ ref('stg_vidiq__items') }}
+    qualify row_number() over (partition by item_id order by observed_at desc) = 1
+),
+
 all_items as (
     select * from youtube_items
     union all by name
     select * from github_items
     union all by name
     select * from manual_items
+    union all by name
+    select * from vidiq_items
 )
 
 select

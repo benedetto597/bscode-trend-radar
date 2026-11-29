@@ -1,0 +1,14 @@
+## Keyword research — mode: rising · query: programación y datos · sort: growth · period: month
+
+### risingKeywords (4)
+| keyword | language | searchResultLanguages (top 2) | volume | competition | overall | estimatedMonthlySearch | periodPercentChange | topMarkets (top 3) | vphVolumeChangePct | latestVph |
+|---|---|---|---|---|---|---|---|---|---|---|
+| gta capitulo 2 | es | es 90%, en 10% | 80 | 50 | 68 | 239135 | +3698.5% | none |  |  |
+| finales de gta | es | es 100% | 78 | 53 | 66 | 180317 | +3329.7% | none |  |  |
+| jugar gta en pc | es | es 100% | 83 | 49 | 70 | 355637 | +941.6% | none |  |  |
+| gta 6 policia | es | en 60%, pt 20% | 81 | 50 | 69 | 280199 | +283.4% | BR 55%, ES 18%, CO 9% | +58.5% | 42000 |
+
+Note: Null or missing values are unknown, not 0: report those rows separately and keep real zeros and negative changes.
+Note: topMarkets shows at most the top three countries by search share: an absent country is unknown, not 0%.
+Note: Rows keep upstream growth order. Post-filters only cover returned rows.
+Note: VPH is video-view velocity, not search demand. latestVph is the most recent views-per-hour point. Never sum VPH into views. Empty VPH cells mean no VPH data.
