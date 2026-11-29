@@ -25,23 +25,26 @@ WEEK = iso_week(NOW.date())
 def make_warehouse(path: Path, cands: list[tuple], evidence: list[tuple] | None = None) -> Path:
     """cands: (line, lang, topic, week, platform, score)."""
     con = duckdb.connect(str(path))
+    con.execute("CREATE SCHEMA gold")
     con.execute(
-        "CREATE TABLE idea_candidates (content_line VARCHAR, language VARCHAR, topic_key VARCHAR,"
-        " iso_week VARCHAR, platform VARCHAR, velocity DOUBLE, outlier DOUBLE, fit DOUBLE,"
+        "CREATE TABLE gold.idea_candidates (content_line VARCHAR, language VARCHAR,"
+        " topic_key VARCHAR, iso_week VARCHAR, platform VARCHAR, velocity DOUBLE,"
+        " outlier DOUBLE, fit DOUBLE,"
         " competition DOUBLE, freshness DOUBLE, score DOUBLE, keywords VARCHAR[])"
     )
     con.execute(
-        "CREATE TABLE idea_evidence (topic_key VARCHAR, content_line VARCHAR, language VARCHAR,"
-        " iso_week VARCHAR, rank INTEGER, platform VARCHAR, url VARCHAR, metric_name VARCHAR,"
+        "CREATE TABLE gold.idea_evidence (topic_key VARCHAR, content_line VARCHAR,"
+        " language VARCHAR, iso_week VARCHAR, rank INTEGER, platform VARCHAR, url VARCHAR,"
+        " metric_name VARCHAR,"
         " metric_value DOUBLE, observed_at TIMESTAMP)"
     )
     for line, lang, topic, week, platform, score in cands:
         con.execute(
-            "INSERT INTO idea_candidates VALUES (?,?,?,?,?,0.5,0.4,0.3,0.2,0.1,?,?)",
+            "INSERT INTO gold.idea_candidates VALUES (?,?,?,?,?,0.5,0.4,0.3,0.2,0.1,?,?)",
             [line, lang, topic, week, platform, score, [topic, "ñandú"]],
         )
     for row in evidence or []:
-        con.execute("INSERT INTO idea_evidence VALUES (?,?,?,?,?,?,?,?,?,?)", list(row))
+        con.execute("INSERT INTO gold.idea_evidence VALUES (?,?,?,?,?,?,?,?,?,?)", list(row))
     con.close()
     return path
 

@@ -23,6 +23,8 @@ _TITLES: dict[tuple[str, str], str] = {
     ("repos", "es"): "{topic}: el repo gratis que reemplaza una suscripción",
     ("repos", "en"): "{topic}: the free repo that replaces a subscription",
 }
+CANDIDATES_TABLE = "gold.idea_candidates"
+EVIDENCE_TABLE = "gold.idea_evidence"
 _COMPONENTS = ("velocity", "outlier", "fit", "competition", "freshness")
 _LOCKED_STATUSES = ("selected", "used", "discarded")
 
@@ -90,8 +92,8 @@ def _rows(con: duckdb.DuckDBPyConnection, sql: str, params: list) -> list[dict]:
 def _load_week(warehouse_path: Path, week: str) -> tuple[list[dict], list[dict]]:
     con = duckdb.connect(str(warehouse_path), read_only=True)
     try:
-        cands = _rows(con, "SELECT * FROM idea_candidates WHERE iso_week = ?", [week])
-        evid = _rows(con, "SELECT * FROM idea_evidence WHERE iso_week = ?", [week])
+        cands = _rows(con, f"SELECT * FROM {CANDIDATES_TABLE} WHERE iso_week = ?", [week])
+        evid = _rows(con, f"SELECT * FROM {EVIDENCE_TABLE} WHERE iso_week = ?", [week])
     finally:
         con.close()
     return cands, evid

@@ -98,6 +98,9 @@ def _view(row) -> IdeaView:
     )
 
 
+ITEMS_TABLE = "silver.items"
+
+
 def _week_ideas(settings: Settings, week: str) -> dict[str, list[IdeaView]]:
     conn = connect_contract(settings.contract_db)
     try:
@@ -126,7 +129,8 @@ def _last_data(settings: Settings, week: str) -> tuple[dict[str, str] | None, li
             con = duckdb.connect(str(settings.warehouse_path), read_only=True)
             try:
                 rows = con.execute(
-                    "SELECT source, max(observed_at) FROM items GROUP BY source ORDER BY source"
+                    f"SELECT source, max(observed_at) FROM {ITEMS_TABLE}"
+                    " GROUP BY source ORDER BY source"
                 ).fetchall()
             finally:
                 con.close()

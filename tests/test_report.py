@@ -56,9 +56,10 @@ def add_idea(settings, n, line, lang, title, score, created="2026-11-24T08:00:00
 
 def make_items(path: Path, rows: list[tuple[str, str]]):
     con = duckdb.connect(str(path))
-    con.execute("CREATE TABLE items (source VARCHAR, observed_at TIMESTAMP)")
+    con.execute("CREATE SCHEMA silver")
+    con.execute("CREATE TABLE silver.items (source VARCHAR, observed_at TIMESTAMP)")
     for source, at in rows:
-        con.execute("INSERT INTO items VALUES (?, ?)", [source, at])
+        con.execute("INSERT INTO silver.items VALUES (?, ?)", [source, at])
     con.close()
 
 
