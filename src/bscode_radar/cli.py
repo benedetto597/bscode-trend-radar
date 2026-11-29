@@ -203,7 +203,13 @@ def vidiq_plan(ctx: typer.Context) -> None:
         if blocker is not None:
             typer.echo(f"plan: {blocker}")
             typer.echo("no new plan: one plan per ISO week and none may be pending")
-            if not (blocker.parent / "manifest.json").is_file():
+            if blocker.name == "manifest.json":
+                typer.echo(
+                    f"{blocker.parent.name}: manifest is unreadable or has entries that were never "
+                    "booked, so the credit cap can't be trusted. Fix it (or book the spend by "
+                    "hand and list its keys in ingested.json), then run `radar vidiq ingest`."
+                )
+            elif not (blocker.parent / "manifest.json").is_file():
                 typer.echo(
                     f"If that plan was abandoned (the task never ran), delete {blocker} and re-run."
                 )

@@ -373,3 +373,84 @@ def test_week_start_is_monday_utc():
 def test_ingest_empty_inbox_is_noop(settings, ledger):
     result = ingest_vidiq(settings, ledger, NOW)
     assert (result.files_written, result.units_used, result.skipped) == (0, 0, [])
+
+
+# --- resilience: bad manifests, booked spend, plan gating -----------------------------------
+
+
+def test_bad_manifest_is_isolated_and_later_dirs_still_ingest(settings, ledger):
+    stage(settings, ledger)  # 2026-11-24, valid
+    bad_dir = settings.vidiq_inbox_dir / "2026-11-10"
+    bad_dir.mkdir(parents=True)
+    write_plan([], bad_dir / "plan.json", now=NOW, budget=30)
+    (bad_dir / "manifest.json").write_text("{not json", encoding="utf-8")
+    result = ingest_vidiq(settings, ledger, NOW)
+    assert "bad_manifest:2026-11-10" in result.skipped
+    assert result.files_written == 1
+    assert ledger.vidiq_credits_in_cycle(NOW) == 5
+
+
+def test_manifest_with_non_list_or_non_dict_entries_is_bad(settings, ledger):
+    d = settings.vidiq_inbox_dir / "2026-11-10"
+    d.mkdir(parents=True)
+    write_plan([], d / "plan.json", now=NOW, budget=30)
+    (d / "manifest.json").write_text('{"a": 1}', encoding="utf-8")
+    assert ingest_vidiq(settings, ledger, NOW).skipped == ["bad_manifest:2026-11-10"]
+    (d / "manifest.json").write_text("[1, 2]", encoding="utf-8")
+    assert ingest_vidiq(settings, ledger, NOW).skipped == ["bad_manifest:2026-11-10"]
+
+
+def test_unreadable_plan_is_bad_manifest(settings, ledger):
+    _, manifest = stage(settings, ledger)
+    (manifest.parent / "plan.json").write_text("garbage", encoding="utf-8")
+    assert ingest_vidiq(settings, ledger, NOW).skipped == ["bad_manifest:2026-11-24"]
+
+
+def test_tool_mismatch_with_balances_still_books_spend_without_bronze(settings, ledger):
+    call, manifest = stage(settings, ledger, balances=(150, 145))
+    row = json.loads(manifest.read_text(encoding="utf-8"))
+    row[0]["tool"] = "other_tool"
+    manifest.write_text(json.dumps(row), encoding="utf-8")
+    result = ingest_vidiq(settings, ledger, NOW)
+    assert result.skipped == [f"tool_mismatch:{call.key}"]
+    assert (result.files_written, result.units_used) == (0, 5)
+    assert ledger.vidiq_credits_in_cycle(NOW) == 5
+    assert ingest_vidiq(settings, ledger, NOW).units_used == 0  # idempotent
+
+
+def test_missing_file_with_balances_still_books_spend(settings, ledger):
+    call, _ = stage(settings, ledger, balances=(150, 143))
+    Path(call.target_file).unlink()
+    result = ingest_vidiq(settings, ledger, NOW)
+    assert f"missing_file:{call.key}" in result.skipped
+    assert (result.files_written, result.units_used) == (0, 7)
+    assert ledger.vidiq_credits_in_cycle(NOW) == 7
+
+
+def test_missing_file_without_balances_books_nothing(settings, ledger):
+    call, manifest = stage(settings, ledger)
+    Path(call.target_file).unlink()
+    row = json.loads(manifest.read_text(encoding="utf-8"))
+    row[0]["balance_before"] = row[0]["balance_after"] = None
+    manifest.write_text(json.dumps(row), encoding="utf-8")
+    result = ingest_vidiq(settings, ledger, NOW)
+    assert result.skipped == [f"missing_file:{call.key}"]
+    assert result.units_used == 0
+
+
+def test_unreadable_manifest_blocks_new_plan(settings, ledger):
+    d = settings.vidiq_inbox_dir / "2026-11-10"
+    d.mkdir(parents=True)
+    (d / "manifest.json").write_text("{not json", encoding="utf-8")
+    assert blocker(settings, ledger, NOW) == d / "manifest.json"
+
+
+def test_manifest_with_unbooked_entries_blocks_new_plan(settings, ledger):
+    _, manifest = stage(settings, ledger)  # manifest present, nothing ingested yet
+    assert blocker(settings, ledger, datetime(2026, 12, 7, 9, tzinfo=UTC)) == manifest
+
+
+def test_fully_ingested_manifest_does_not_block_later_week(settings, ledger):
+    stage(settings, ledger)
+    ingest_vidiq(settings, ledger, NOW)
+    assert blocker(settings, ledger, datetime(2026, 12, 7, 9, tzinfo=UTC)) is None

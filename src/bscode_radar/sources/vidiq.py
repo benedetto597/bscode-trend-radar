@@ -19,7 +19,7 @@ import yaml
 
 from bscode_radar.bronze import write_bronze
 from bscode_radar.ledger import Ledger, cycle_start
-from bscode_radar.settings import Settings
+from bscode_radar.settings import REPO_ROOT, Settings
 from bscode_radar.sources import IngestResult
 
 log = logging.getLogger(__name__)
@@ -59,6 +59,9 @@ class PlannedCall:
 
 
 def load_mix(path: Path = Path("config/vidiq_mix.yaml")) -> list[MixEntry]:
+    path = Path(path)
+    if not path.is_absolute():
+        path = REPO_ROOT / path
     data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
     return [
         MixEntry(
@@ -149,10 +152,31 @@ def plan_blocker(ledger: Ledger, now: datetime, inbox_dir: Path, latest: Path) -
     for plan_file in sorted(inbox.glob("*/plan.json")) if inbox.is_dir() else []:
         if not (plan_file.parent / "manifest.json").is_file():
             return plan_file
+    for manifest in sorted(inbox.glob("*/manifest.json")) if inbox.is_dir() else []:
+        # Spend may be unbooked (or unknowable): the ledger alone can't enforce the cap.
+        if _manifest_unresolved(manifest):
+            return manifest
     if ledger.vidiq_used_since(week_start(now)):
         retained = sorted(inbox.glob("*/plan.json")) if inbox.is_dir() else []
         return retained[-1] if retained else Path(latest)
     return None
+
+
+def _read_manifest(path: Path) -> list[dict]:
+    entries = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(entries, list) or not all(isinstance(e, dict) for e in entries):
+        raise ValueError("manifest must be a list of objects")
+    return entries
+
+
+def _manifest_unresolved(manifest: Path) -> bool:
+    """True when the manifest is unreadable or lists entries missing from ingested.json."""
+    try:
+        entries = _read_manifest(manifest)
+        done = _read_keys(manifest.parent / "ingested.json")
+    except (OSError, ValueError, TypeError):
+        return True
+    return any(e.get("key", "") not in done for e in entries)
 
 
 def _read_keys(path: Path) -> set[str]:
@@ -171,10 +195,15 @@ def ingest_vidiq(settings: Settings, ledger: Ledger, now: datetime) -> IngestRes
         if not plan_file.is_file():
             result.skipped.append("no_plan")
             continue
-        planned = {c.key: c for c in read_plan(plan_file)}
         done_file = day_dir / "ingested.json"
-        done = _read_keys(done_file)
-        entries = json.loads(manifest.read_text(encoding="utf-8"))
+        try:
+            planned = {c.key: c for c in read_plan(plan_file)}
+            done = _read_keys(done_file)
+            entries = _read_manifest(manifest)
+        except (OSError, ValueError, KeyError, TypeError):
+            log.warning("vidiq: unreadable manifest/plan in %s", day_dir.name)
+            result.skipped.append(f"bad_manifest:{day_dir.name}")
+            continue
         for entry in entries:
             key = entry.get("key", "")
             if key in done:
@@ -183,20 +212,25 @@ def ingest_vidiq(settings: Settings, ledger: Ledger, now: datetime) -> IngestRes
             if call is None:
                 result.skipped.append(f"unplanned:{key}")
                 continue
-            if entry.get("tool") != call.tool:
-                result.skipped.append(f"tool_mismatch:{key}")
-                continue
             raw_path = Path(entry.get("file") or "")
             target = Path(call.target_file)
             started = entry.get("status") == "started"
-            if raw_path.resolve() != target.resolve():
-                result.skipped.append(f"missing_file:{key}")
-                continue
-            has_output = target.is_file() and (target.stat().st_size > 0 or not started)
-            if not has_output and not started:
-                result.skipped.append(f"missing_file:{key}")
-                continue
             before, after = entry.get("balance_before"), entry.get("balance_after")
+            problem = None
+            if entry.get("tool") != call.tool:
+                problem = f"tool_mismatch:{key}"
+            elif raw_path.resolve() != target.resolve():
+                problem = f"missing_file:{key}"
+            has_output = problem is None and target.is_file()
+            has_output = has_output and (target.stat().st_size > 0 or not started)
+            if problem is None and not has_output and not started:
+                problem = f"missing_file:{key}"
+            if problem:
+                result.skipped.append(problem)
+                if started or before is None or after is None:
+                    continue
+                # The spend is real (both balances known): book it, but land no bronze.
+                has_output = False
             if started:
                 # Crashed after (maybe) spending: book the planned cost conservatively.
                 after = None
