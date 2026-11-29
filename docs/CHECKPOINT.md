@@ -1,6 +1,6 @@
 # Checkpoint — bscode-trend-radar (phases 1–2)
 
-Updated: 2026-11-29 · Branch: `main` (merged, published at github.com/benedetto597/bscode-trend-radar) · CI green.
+Updated: 2026-11-29 · Branch: `main` (published) · Scheduled tasks installed; taxonomy tuned (d35bcc4).
 
 Plan: `docs/superpowers/plans/2026-11-24-bscode-trend-radar-phase1-2.md` (14 tasks), executed subagent-driven.
 Spec: `docs/superpowers/specs/2026-11-23-bscode-trend-radar-design.md`.
@@ -28,9 +28,9 @@ Detailed ledger (local, git-ignored): `.superpowers/sdd/2026-11-24-bscode-trend-
 Test suite at 4e61a6a: `pytest -q` 223 passed; ruff clean.
 
 ## Pending — exact next step
-1. Phases 1–2 done, merged to main and published; first CI run green.
-2. Edgar: YouTube API key in `.env`; approve installing the daily Windows task and the weekly Claude Code vidIQ task; review seeds/line_keywords/vidiq_mix (lyrics topics noisy, rising keywords off-niche).
-3. Next plans (separate): phase 3 IG Hashtag Search (after Meta App Review), phase 4 FB Page Insights, phase 5 TikTok Display API + YouTube Analytics; hardening backlog (manifest field validation, run lock, dbt target path outside repo, GitHub bronze retention).
+1. Done: phases 1–2 merged + published (CI green); daily Windows task `bscode-trend-radar-daily` (08:00, first 2026-11-30) and Claude Code task `bscode-trend-radar-vidiq-weekly` (Sun ~09:04, Auto mode, first 2026-12-06) installed with Edgar's approval; line_keywords/stopwords/seeds/vidiq_mix tuned (lyrics junk and GTA keywords removed).
+2. Edgar: `YOUTUBE_API_KEY` in `.env`; optionally discard the 2026-W48 junk ideas already in `ideas` (from before tuning).
+3. Next: after the 2026-12-06 batch, re-check lyrics/productos lines; educacion/en tag blocklist or min-stars rule; hardening backlog (manifest field validation, run lock, dbt target outside repo, GitHub bronze retention); phases 3–5 plans.
 
 ## Rulings already taken (see the ledger for the rest)
 - vidIQ raw outputs + manifest go to `RADAR_DATA_DIR/vidiq_inbox/<date>/`, and `ingest_vidiq` wraps them into bronze envelopes.
