@@ -1,6 +1,6 @@
 # Checkpoint — bscode-trend-radar (phases 1–2)
 
-Updated: 2026-11-28 · Branch: `feat/phase1-2` · HEAD: `b3448e9` · All tasks done; final review next.
+Updated: 2026-11-28 · Branch: `feat/phase1-2` · HEAD: `4e61a6a` · Final review clean; ready to merge.
 
 Plan: `docs/superpowers/plans/2026-11-24-bscode-trend-radar-phase1-2.md` (14 tasks), executed subagent-driven.
 Spec: `docs/superpowers/specs/2026-11-23-bscode-trend-radar-design.md`.
@@ -25,12 +25,12 @@ Detailed ledger (local, git-ignored): `.superpowers/sdd/2026-11-24-bscode-trend-
 | 14 docs/sources.md + README | ac236c8..732b2a0 | done (not published) |
 | 12b vidIQ batch + parsing | 128e787..b3448e9 | first real batch 30 credits (150→120); 28 ideas exported with GitHub/TikTok/Instagram/YouTube evidence |
 
-Test suite at b3448e9: `pytest -q` 211 passed; ruff clean.
+Test suite at 4e61a6a: `pytest -q` 223 passed; ruff clean.
 
 ## Pending — exact next step
-1. Final whole-branch review (most capable model) of a46e98b..HEAD scope = whole branch from df1219a; one fix wave; include the deferred minors listed in the ledger.
-2. finishing-a-development-branch: merge to main / PR — ask Edgar.
-3. Edgar's pending approvals: YouTube API key; install daily task; weekly Claude scheduled task (vidIQ); public repo; review seeds/line_keywords/vidiq_mix (lyrics topics are noisy, rising keywords off-niche).
+1. Final whole-branch review done (opus) + one fix wave (purge of vidIQ inbox, retention by observed_at, bad-manifest isolation, README/sources aligned, CI least privilege) → re-review clean. Parked: manifest entry-field type validation (fails closed).
+2. Edgar decides: merge feat/phase1-2 into main locally, or publish repo + PR.
+3. Edgar's pending approvals/inputs: YouTube API key; install daily task; weekly Claude scheduled task (vidIQ); public repo; review seeds/line_keywords/vidiq_mix (lyrics topics noisy, rising keywords off-niche).
 
 ## Rulings already taken (see the ledger for the rest)
 - vidIQ raw outputs + manifest go to `RADAR_DATA_DIR/vidiq_inbox/<date>/`, and `ingest_vidiq` wraps them into bronze envelopes.
