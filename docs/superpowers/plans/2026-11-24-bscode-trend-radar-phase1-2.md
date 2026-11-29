@@ -8,12 +8,12 @@
 
 **Tech Stack:** Python 3.13, dbt-core 1.12 + dbt-duckdb 1.11, duckdb, httpx (+respx for tests), Typer, Jinja2, PyYAML, python-dotenv, tzdata, pytest, ruff. venv + pip (no uv on the machine).
 
-**Spec:** `docs/superpowers/specs/2026-11-23-bscode-trend-radar-design.md` (+ contract: §7 of `C:\Users\bened\Documents\Emprendimiento\BSCode\docs\superpowers\specs\2026-11-23-bscode-relaunch-design.md`).
+**Spec:** `docs/superpowers/specs/2026-11-23-bscode-trend-radar-design.md` (+ contract: §7 of `<home>\Documents\Emprendimiento\BSCode\docs\superpowers\specs\2026-11-23-bscode-relaunch-design.md`).
 
 **Out of scope (separate plans later):** Phase 3 IG Graph Hashtag Search (after Meta App Review), phase 4 FB Page Insights, phase 5 TikTok Display API + YouTube Analytics.
 
 ## Global Constraints
-- Contract DB: `$BSCODE_DATA_DIR/bscode.db`, `BSCODE_DATA_DIR` default `C:\Users\bened\Documents\Repositorios\bscode-data`; radar data in `RADAR_DATA_DIR` default `%BSCODE_DATA_DIR%\radar`. No data inside the repo.
+- Contract DB: `$BSCODE_DATA_DIR/bscode.db`, `BSCODE_DATA_DIR` default `<home>\Documents\Repositorios\bscode-data`; radar data in `RADAR_DATA_DIR` default `%BSCODE_DATA_DIR%\radar`. No data inside the repo.
 - `ideas` columns exactly: `id TEXT PK, created_at TEXT, platform TEXT, content_line TEXT, language TEXT, title_hint TEXT, keywords TEXT, evidence TEXT, score REAL, status TEXT`. platform ∈ youtube/tiktok/instagram/facebook/github/multi; content_line ∈ educacion/lyrics/productos/repos; language ∈ es/en; status ∈ new/selected/used/discarded. Open with `journal_mode=WAL`, `busy_timeout=5000`.
 - Radar writes `ideas` only in the weekly run; only touches rows with `status='new'`; ≤10 per content_line × language × ISO week; suppress topics with selected/used/discarded in last 8 weeks.
 - `id = uuid5(NS, f"{content_line}|{language}|{topic_key}|{iso_week}")`, `NS = uuid5(NAMESPACE_DNS, "bscode-trend-radar")`, iso_week like `2026-W48`.
@@ -239,6 +239,6 @@
 
 - [ ] **Step 1:** `docs/sources.md`: per platform (YouTube Data/Analytics, suggestions, GitHub, TikTok Research/Display/Creative Center, Instagram Graph Hashtag/insights, Facebook Page Insights, Google Trends, vidIQ): what's possible, limits, ToS points, status (used / phase N / excluded) and official links. Content from spec §4 plus the links in the brainstorming research.
 - [ ] **Step 2:** `README.md` (English): pitch, Mermaid pipeline diagram (sources → bronze → dbt staging/silver/gold → ideas SQLite + report; vidIQ via Claude Code scheduled task), contract section (copy of the §7 schema + "Precisiones"), quickstart (venv, `.env`, `radar run`), scheduling, compliance section (30-day YouTube purge, no scraping, not affiliated with YouTube/TikTok/Meta/vidIQ, links to YouTube ToS and Google Privacy Policy), testing, roadmap (phases 3–5), short Spanish section, license.
-- [ ] **Step 3:** Run `ruff check . && ruff format --check . && pytest -q` and `gitleaks detect` (`C:\Users\bened\tools\gitleaks\gitleaks.exe`), plus `git grep -nIE "AIza|ghp_|gho_|github_pat_"` → nothing. `git log --format='%an <%ae>' | sort -u` → only noreply identity.
+- [ ] **Step 3:** Run `ruff check . && ruff format --check . && pytest -q` and `gitleaks detect` (`<home>\tools\gitleaks\gitleaks.exe`), plus `git grep -nIE "AIza|ghp_|gho_|github_pat_"` → nothing. `git log --format='%an <%ae>' | sort -u` → only noreply identity.
 - [ ] **Step 4:** Ask Edgar before publishing; on yes: `gh repo create benedetto597/bscode-trend-radar --public --source . --push`, then confirm CI is green.
 - [ ] **Step 5:** Commit `docs: sources matrix and portfolio README`.

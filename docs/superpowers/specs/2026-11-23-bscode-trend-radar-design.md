@@ -64,7 +64,7 @@ fuentes ──► conectores Python ──► bronze (JSON crudo, particionado s
           SQLite bscode.db: tabla `ideas`    reporte semanal MD + HTML
           (contrato con bscode-studio)
 ```
-- **Rutas.** `BSCODE_DATA_DIR` (por defecto `C:\Users\bened\Documents\Repositorios\bscode-data`) contiene `bscode.db`. Los datos propios del radar van en `RADAR_DATA_DIR` (por defecto `%BSCODE_DATA_DIR%\radar`): `bronze/`, `warehouse.duckdb`, `ledgers/`, `reports/` y `manual/`. Nada de datos dentro del repo.
+- **Rutas.** `BSCODE_DATA_DIR` (por defecto `<home>\Documents\Repositorios\bscode-data`) contiene `bscode.db`. Los datos propios del radar van en `RADAR_DATA_DIR` (por defecto `%BSCODE_DATA_DIR%\radar`): `bronze/`, `warehouse.duckdb`, `ledgers/`, `reports/` y `manual/`. Nada de datos dentro del repo.
 - **CLI** (`radar`, Typer): `ingest [--source]`, `transform` (dbt build), `score`, `export-ideas`, `report`, `purge`, `run` (todo en orden), `vidiq plan` y `vidiq ingest`, `quota`.
 - **Conectores.** Cada uno es una función pura de *respuesta de la API → registros bronze*, con un cliente HTTP inyectable. Escriben sobre bronze de forma idempotente (la clave es fuente + endpoint + parámetros + fecha).
 - **Modelo silver común** (`items`): `source, platform, item_id, url, title, language, published_at, observed_at, views, likes, comments, followers_of_owner, stars, star_delta_1d, keywords[], raw_ref`.
