@@ -41,13 +41,18 @@ youtube:
     - trending github repositories
     - open source project to learn from
 github:
+  # repos line: free/open-source replacements for paid apps
   - topic:self-hosted
   - topic:open-source-alternative
+  - topic:selfhosted
+  - topic:alternative-to
+  - '"alternative to" in:description'
+  - '"self-hosted alternative" in:description'
+  - '"open source alternative" in:description'
+  # educacion
   - topic:manim
   - topic:algorithm-visualization
-  - topic:data-visualization
+  - topic:data-structures
+  # lyrics
+  - topic:lyrics
   - topic:creative-coding
-  - topic:generative-art
-  - topic:developer-tools
-  - topic:homelab
-  - topic:awesome-list

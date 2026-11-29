@@ -45,8 +45,12 @@ calls:
         - lofi
   - tool: vidiq_keyword_research
     ttl_days: 90
+    # `niche` alone does not filter: includeKeyword (whole word) keeps rows on-topic,
+    # sort=relevance ranks by niche fit, excludeKeyword drops the GTA noise seen in run 1.
     args:
       mode: rising
+      sort: relevance
+      excludeKeyword: gta
       limit: 100
     rotate:
       niche:
@@ -56,6 +60,13 @@ calls:
         - regalos digitales personalizados
         - open source tools
         - learn to code
+      includeKeyword:
+        - programación
+        - inteligencia
+        - lyrics
+        - regalo
+        - open source
+        - python
       language: [es, es, es, es, en, en]
   - tool: vidiq_outliers
     ttl_days: 7
