@@ -8,6 +8,8 @@ from pathlib import Path
 
 import yaml
 
+from bscode_radar.settings import REPO_ROOT
+
 
 @dataclass(frozen=True)
 class Seeds:
@@ -16,6 +18,10 @@ class Seeds:
 
 
 def load_seeds(path: Path = Path("config/seeds.yaml")) -> Seeds:
+    """Read discovery seeds; a relative path is resolved from the repo root."""
+    path = Path(path)
+    if not path.is_absolute():
+        path = REPO_ROOT / path
     data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
     youtube = data.get("youtube") or {}
     return Seeds(

@@ -95,12 +95,18 @@ def test_invalid_int_env_rejected(tmp_path: Path, monkeypatch, bad):
         load_settings({"BSCODE_DATA_DIR": str(tmp_path), "RADAR_YT_DAILY_UNITS": bad})
 
 
-def test_env_none_reads_cwd_dotenv_with_os_environ_precedence(tmp_path: Path, monkeypatch):
+def test_env_none_reads_repo_root_dotenv_not_cwd(tmp_path: Path, monkeypatch):
+    import bscode_radar.settings as settings_mod
+
     monkeypatch.setattr(shutil, "which", lambda _name: None)
+    monkeypatch.setattr(settings_mod, "REPO_ROOT", tmp_path)
     (tmp_path / ".env").write_text(
         f"BSCODE_DATA_DIR={tmp_path}\nYOUTUBE_API_KEY=from-file\nRADAR_YT_DAILY_UNITS=10\n"
     )
-    monkeypatch.chdir(tmp_path)
+    other = tmp_path / "elsewhere"
+    other.mkdir()
+    (other / ".env").write_text("YOUTUBE_API_KEY=from-cwd\n")
+    monkeypatch.chdir(other)
     monkeypatch.delenv("YOUTUBE_API_KEY", raising=False)
     monkeypatch.delenv("BSCODE_DATA_DIR", raising=False)
     monkeypatch.delenv("RADAR_DATA_DIR", raising=False)
@@ -109,3 +115,12 @@ def test_env_none_reads_cwd_dotenv_with_os_environ_precedence(tmp_path: Path, mo
     assert s.bscode_data_dir == tmp_path
     assert s.youtube_api_key == "from-file"
     assert s.youtube_daily_unit_cap == 99
+
+
+def test_default_config_paths_do_not_depend_on_cwd(tmp_path: Path, monkeypatch):
+    from bscode_radar.seeds import load_seeds
+    from bscode_radar.sources.vidiq import load_mix
+
+    monkeypatch.chdir(tmp_path)
+    assert load_seeds().github
+    assert load_mix()

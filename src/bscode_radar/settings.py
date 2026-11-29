@@ -12,6 +12,8 @@ from pathlib import Path
 
 from dotenv import dotenv_values
 
+# Resolved from the package location, not the CWD: <repo>/src/bscode_radar/settings.py.
+REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_BSCODE_DATA_DIR = Path.home() / "Documents" / "Repositorios" / "bscode-data"
 
 
@@ -105,7 +107,7 @@ def _text(env: Mapping[str, str], name: str) -> str | None:
 def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     if env is None:
         env = {
-            **{k: v for k, v in dotenv_values(Path.cwd() / ".env").items() if v is not None},
+            **{k: v for k, v in dotenv_values(REPO_ROOT / ".env").items() if v is not None},
             **os.environ,
         }
     bscode_dir = Path(_text(env, "BSCODE_DATA_DIR") or DEFAULT_BSCODE_DATA_DIR)

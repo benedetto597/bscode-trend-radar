@@ -13,10 +13,8 @@ import yaml
 
 from bscode_radar.bronze import ensure_sentinels
 from bscode_radar.derived import build_vidiq_derived
-from bscode_radar.settings import Settings
+from bscode_radar.settings import REPO_ROOT, Settings
 
-# Resolved from the package location, not the CWD: <repo>/src/bscode_radar/warehouse.py.
-REPO_ROOT = Path(__file__).resolve().parents[2]
 PROJECT_DIR = REPO_ROOT / "transform"
 WAREHOUSE_ENV = "RADAR_WAREHOUSE"
 WEIGHT_KEYS = ("velocity", "outlier", "fit", "competition", "freshness", "multi_bonus")
