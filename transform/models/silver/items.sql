@@ -175,8 +175,8 @@ manual_items as (
 -- vidIQ --------------------------------------------------------------------------------
 
 -- Latest observation per item; velocity is vidIQ's views/hour when given, else views per
--- hour since publication (floored at 1 h). Followers feed outlier_raw like manual items:
--- vidIQ's own breakout multiple (vs the creator's median) is the outlier signal.
+-- hour since publication (floored at 1 h). outlier_raw is vidIQ's own outlier_score (breakout
+-- multiple vs the creator's median); followers are not used for it.
 vidiq_items as (
     select
         item_id,

@@ -14,7 +14,7 @@ Which platform data the radar can use, how, with what limits, and why. Facts ver
 | Instagram Graph API, Hashtag Search | Official, Business/Creator account | Top and recent media for a hashtag | 30 unique hashtags per rolling 7 days; App Review required; no Stories | Phase 3 |
 | Facebook Page Insights | Official, own Page only | Own Page performance | No trends API; several metrics deprecated | Phase 4 |
 | Google Trends | Official API in alpha; website | Search interest over time | pytrends is scraping; official API needs access approval | Excluded (manual CSV allowed) |
-| vidIQ | MCP connector (free plan) via a scheduled Claude Code task | TikTok/Instagram outliers, TikTok trending sounds, YouTube rising keywords | 150 credits/month, 5 per data call; radar budget 130 per cycle | Used |
+| vidIQ | MCP connector (free plan) via a scheduled Claude Code task | TikTok/Instagram outliers, TikTok trending sounds, YouTube rising keywords, YouTube outliers and trending videos (`vidiq_outliers`, `vidiq_trending_videos`) | 150 credits/month, 5 per data call; radar budget 130 per cycle | Used |
 
 Anything the radar cannot collect through an allowed path can be added by hand as CSV; see [manual-input.md](manual-input.md).
 
@@ -67,4 +67,4 @@ The official API is in alpha and requires applying for access. `pytrends` works 
 
 ## vidIQ
 
-The free plan, through its MCP connector, gives 150 renewable credits per month (reset on the 14th). Each data tool call costs 5 credits; `vidiq_balance`, `vidiq_credit_usage_list` and `vidiq_trend_categories` cost 0. The radar uses it for TikTok and Instagram outliers, TikTok trending sounds and YouTube rising keywords, with a budget of 130 credits per cycle and 30 per week, and caches results. Only a scheduled Claude Code task calls vidIQ; the Python code never does.
+The free plan, through its MCP connector, gives 150 renewable credits per month (reset on the 14th). Each data tool call costs 5 credits; `vidiq_balance`, `vidiq_credit_usage_list` and `vidiq_trend_categories` cost 0. The radar uses it for TikTok and Instagram outliers, TikTok trending sounds, YouTube rising keywords, and YouTube outliers and trending videos (`vidiq_outliers`, `vidiq_trending_videos`; subject to the 30-day YouTube retention), with a budget of 130 credits per cycle and 30 per week, and caches results. Only a scheduled Claude Code task calls vidIQ; the Python code never does.

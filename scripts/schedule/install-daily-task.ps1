@@ -14,7 +14,7 @@ New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
 $LogFile = Join-Path $LogDir 'daily.log'
 
 # cmd.exe wrapper so stdout/stderr are appended to daily.log
-$Argument = '/c ""{0}" run >> "{1}" 2>&1"' -f $Radar, $LogFile
+$Argument = '/c "set PYTHONUTF8=1&&"{0}" run >> "{1}" 2>&1"' -f $Radar, $LogFile
 $Action = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument $Argument -WorkingDirectory $Repo
 $Trigger = New-ScheduledTaskTrigger -Daily -At 08:00
 $Settings = New-ScheduledTaskSettingsSet -StartWhenAvailable
