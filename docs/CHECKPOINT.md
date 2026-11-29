@@ -1,6 +1,6 @@
 # Checkpoint — bscode-trend-radar (phases 1–2)
 
-Updated: 2026-11-28 · Branch: `feat/phase1-2` · HEAD: `4e61a6a` · Final review clean; ready to merge.
+Updated: 2026-11-29 · Branch: `main` (merged, published at github.com/benedetto597/bscode-trend-radar) · CI green.
 
 Plan: `docs/superpowers/plans/2026-11-24-bscode-trend-radar-phase1-2.md` (14 tasks), executed subagent-driven.
 Spec: `docs/superpowers/specs/2026-11-23-bscode-trend-radar-design.md`.
@@ -28,9 +28,9 @@ Detailed ledger (local, git-ignored): `.superpowers/sdd/2026-11-24-bscode-trend-
 Test suite at 4e61a6a: `pytest -q` 223 passed; ruff clean.
 
 ## Pending — exact next step
-1. Final whole-branch review done (opus) + one fix wave (purge of vidIQ inbox, retention by observed_at, bad-manifest isolation, README/sources aligned, CI least privilege) → re-review clean. Parked: manifest entry-field type validation (fails closed).
-2. Edgar decides: merge feat/phase1-2 into main locally, or publish repo + PR.
-3. Edgar's pending approvals/inputs: YouTube API key; install daily task; weekly Claude scheduled task (vidIQ); public repo; review seeds/line_keywords/vidiq_mix (lyrics topics noisy, rising keywords off-niche).
+1. Phases 1–2 done, merged to main and published; first CI run green.
+2. Edgar: YouTube API key in `.env`; approve installing the daily Windows task and the weekly Claude Code vidIQ task; review seeds/line_keywords/vidiq_mix (lyrics topics noisy, rising keywords off-niche).
+3. Next plans (separate): phase 3 IG Hashtag Search (after Meta App Review), phase 4 FB Page Insights, phase 5 TikTok Display API + YouTube Analytics; hardening backlog (manifest field validation, run lock, dbt target path outside repo, GitHub bronze retention).
 
 ## Rulings already taken (see the ledger for the rest)
 - vidIQ raw outputs + manifest go to `RADAR_DATA_DIR/vidiq_inbox/<date>/`, and `ingest_vidiq` wraps them into bronze envelopes.
