@@ -29,7 +29,7 @@ Test suite at 4e61a6a: `pytest -q` 223 passed; ruff clean.
 
 ## Pending — exact next step
 1. Done 2026-11-30: YouTube key verified (1-unit call) + one YouTube ingest (65 files, 3040 units); mostPopular category 27 removed (404 in all regions); educacion fixes: tag_blocklist seed (word-level), GitHub min 50 stars outside `repos` (0f164d4, 5f998bb, CI green).
-2. W48 discard of 13 ideas approved by Edgar but blocked by this session's auto-mode classifier; Edgar runs the script himself (see session). 4 KEEP + 9 REVIEW stay `new`.
+2. W48 triage done by Edgar (2026-11-30, before the 02:00 studio batch): 13 discarded; 4 KEEP + 9 REVIEW left `new`.
 3. Remaining noise in educacion/en: YouTube VN/CapCut spam words (vncode, avn, trending, reels) → add to `transform/seeds/tag_blocklist.csv` if they persist.
 4. Next: after the 2026-12-06 vidIQ batch, re-check lyrics/productos; hardening backlog (manifest field validation, run lock, dbt target outside repo, GitHub bronze retention); phases 3–5 plans.
 
