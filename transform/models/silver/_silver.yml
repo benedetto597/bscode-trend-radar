@@ -69,7 +69,9 @@ models:
       start nor end with a stopword (inner stopwords are kept, so "estructura de datos"
       survives while "la red" does not). `tag`: each YouTube tag / GitHub topic, dropped
       when all its words are stopwords. The ES and EN stopword lists are applied together,
-      since titles often mix both languages.
+      since titles often mix both languages. Terms listed in the `tag_blocklist` seed
+      (generic / devops words such as ci-cd, github-actions, workflow, cli; normalized the
+      same way) are dropped, so they neither match a content line nor become topics.
     columns:
       - name: item_id
         data_tests:
@@ -99,6 +101,9 @@ models:
       `content_line` is the majority line of the topic's items (items without a line do not
       vote; ties go to the alphabetically first line); topics none of whose items match a
       line are dropped. Items with a NULL language are excluded.
+      GitHub items only vote for a line other than `repos` when `stars` >=
+      var `github_min_stars_non_repos` (default 50), so tiny repos cannot steer
+      educacion / productos / lyrics; the `repos` line is unaffected.
 
       `fit` = mean over the topic's items of the item's strongest keyword weight for the
       topic's line (0 for items that do not match it). `n_channels` counts distinct owners
@@ -300,12 +305,76 @@ unit_tests:
           - {word: como, language: es}
           - {word: la, language: es}
           - {word: los, language: es}
+      - input: ref('tag_blocklist')
+        rows: []
     expect:
       rows:
         - {item_id: "youtube:x", term: red neuronal, term_kind: ngram}
         - {item_id: "youtube:x", term: funciona la red, term_kind: ngram}
         - {item_id: "youtube:x", term: inteligencia artificial, term_kind: tag}
         - {item_id: "youtube:x", term: los angeles, term_kind: tag}
+
+  - name: test_item_terms_tag_blocklist
+    description: >
+      Terms in the `tag_blocklist` seed (normalized like any term) are dropped, both as tags
+      and as ngrams: "github-actions" (tag) and "github actions" (title ngram) vanish,
+      "python" stays.
+    model: item_terms
+    given:
+      - input: ref('items')
+        format: sql
+        rows: |
+          select 'github:acme/ci-tool' as item_id,
+                 'GitHub Actions Python' as title,
+                 ['github-actions', 'CI-CD', 'python'] as tags
+      - input: ref('stopwords')
+        rows:
+          - {word: de, language: es}
+      - input: ref('tag_blocklist')
+        rows:
+          - {term: github-actions, reason: devops}
+          - {term: ci-cd, reason: devops}
+          - {term: github actions, reason: devops}
+    expect:
+      rows:
+        - {item_id: "github:acme/ci-tool", term: actions python, term_kind: ngram}
+        - {item_id: "github:acme/ci-tool", term: github actions python, term_kind: ngram}
+        - {item_id: "github:acme/ci-tool", term: python, term_kind: tag}
+
+  - name: test_topics_github_min_stars_outside_repos
+    description: >
+      GitHub items vote for a line other than `repos` only with stars >= github_min_stars_non_repos
+      (default 50): "python basics" (500 stars) becomes an educacion topic, "python tutorial"
+      (10 stars) never lands in educacion (its items only match `repos`, via "self hosted").
+    model: topics
+    given:
+      - input: ref('items')
+        rows:
+          - {item_id: "github:a/hi1", source: github, platform: github, language: en, iso_week: 2026-W48, owner_id: a, stars: 500}
+          - {item_id: "github:b/hi2", source: github, platform: github, language: en, iso_week: 2026-W48, owner_id: b, stars: 500}
+          - {item_id: "github:c/lo1", source: github, platform: github, language: en, iso_week: 2026-W48, owner_id: c, stars: 10}
+          - {item_id: "github:d/lo2", source: github, platform: github, language: en, iso_week: 2026-W48, owner_id: d, stars: 10}
+      - input: ref('item_terms')
+        rows:
+          - {item_id: "github:a/hi1", term: python basics, term_kind: tag}
+          - {item_id: "github:b/hi2", term: python basics, term_kind: tag}
+          - {item_id: "github:c/lo1", term: python tutorial, term_kind: tag}
+          - {item_id: "github:d/lo2", term: python tutorial, term_kind: tag}
+          - {item_id: "github:c/lo1", term: self hosted, term_kind: tag}
+          - {item_id: "github:d/lo2", term: self hosted, term_kind: tag}
+      - input: ref('line_keywords')
+        rows:
+          - {content_line: educacion, language: en, keyword: python, weight: 1.0}
+          - {content_line: repos, language: en, keyword: self hosted, weight: 0.9}
+    expect:
+      rows:
+        - {topic_key: python basics, content_line: educacion, n_items: 2}
+        - {topic_key: self hosted, content_line: repos, n_items: 2}
+        - {topic_key: python tutorial, content_line: repos, n_items: 2}
+        - {topic_key: "repo:a/hi1", content_line: repos, n_items: 1}
+        - {topic_key: "repo:b/hi2", content_line: repos, n_items: 1}
+        - {topic_key: "repo:c/lo1", content_line: repos, n_items: 1}
+        - {topic_key: "repo:d/lo2", content_line: repos, n_items: 1}
 
   - name: test_topics_collapse_subsumed
     description: >

@@ -20,7 +20,8 @@ log = logging.getLogger(__name__)
 SOURCE = "youtube"
 BASE_URL = "https://www.googleapis.com/youtube/v3/"
 REGIONS = {"MX": "es", "CO": "es", "AR": "es", "ES": "es", "US": "en"}
-CATEGORIES = ("27", "28", "10")
+# 27 (Education) is omitted: mostPopular answers 404 for it in every configured region.
+CATEGORIES = ("28", "10")
 COSTS = {"videos.list": 1, "channels.list": 1, "search.list": 100}
 QUOTA_REASONS = frozenset({"quotaExceeded", "dailyLimitExceeded"})
 VIDEO_PARTS = "snippet,statistics,contentDetails"

@@ -19,6 +19,8 @@ vars:
   bronze_dir: null
   manual_dir: null
   derived_dir: null
+  # GitHub items count toward content lines other than `repos` only from this many stars.
+  github_min_stars_non_repos: 50
   # Scoring weights (gold): defaults for standalone dbt runs; run_dbt always passes the
   # values of config/scoring.yaml. Keep both in sync.
   weights:
@@ -47,6 +49,10 @@ seeds:
       +column_types:
         word: varchar
         language: varchar
+    tag_blocklist:
+      +column_types:
+        term: varchar
+        reason: varchar
     line_keywords:
       +column_types:
         content_line: varchar

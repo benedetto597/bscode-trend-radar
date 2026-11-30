@@ -291,4 +291,4 @@ def test_rotate_deterministic_and_wraps():
 
 def test_defaults():
     assert REGIONS == {"MX": "es", "CO": "es", "AR": "es", "ES": "es", "US": "en"}
-    assert CATEGORIES == ("27", "28", "10")
+    assert CATEGORIES == ("28", "10")

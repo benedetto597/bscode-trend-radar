@@ -1,7 +1,7 @@
 -- Topics per language and ISO week, assigned to a content line; rules in _silver.yml.
 
 with items as (
-    select item_id, source, platform, language, iso_week, owner_id
+    select item_id, source, platform, language, iso_week, owner_id, stars
     from {{ ref('items') }}
     where language is not null
 ),
@@ -24,6 +24,11 @@ item_line_weights as (
         on
             keywords.language = items.language
             and {{ contains_words('terms.term', 'keywords.keyword') }}
+    -- Tiny GitHub repos may only steer the `repos` line.
+    where
+        items.source is distinct from 'github'
+        or keywords.content_line = 'repos'
+        or coalesce(items.stars, 0) >= {{ var('github_min_stars_non_repos', 50) }}
     group by items.item_id, keywords.content_line
 ),
 

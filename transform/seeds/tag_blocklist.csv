@@ -1,0 +1,23 @@
+term,reason
+ci,generic devops
+cd,generic devops
+ci-cd,generic devops
+cicd,generic devops
+continuous integration,generic devops
+github-actions,generic devops
+github actions,generic devops
+github action,generic devops
+actions,generic devops
+workflow,generic devops
+workflows,generic devops
+devops,generic devops
+cli,generic tooling
+tool,generic tooling
+tools,generic tooling
+automation,generic tooling
+bot,generic tooling
+template,generic boilerplate
+boilerplate,generic boilerplate
+config,generic boilerplate
+dotfiles,generic boilerplate
+hacktoberfest,generic event tag

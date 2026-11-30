@@ -9,6 +9,11 @@ stopwords as (
     from {{ ref('stopwords') }}
 ),
 
+blocklist as (
+    select distinct {{ normalize_text('term') }} as term
+    from {{ ref('tag_blocklist') }}
+),
+
 title_words as (
     select item_id, string_split({{ normalize_text('title') }}, ' ') as words
     from items
@@ -49,5 +54,7 @@ meaningful_tags as (
 )
 
 select distinct item_id, term, term_kind from ngram_terms
+where term not in (select term from blocklist)
 union
 select distinct item_id, term, term_kind from meaningful_tags
+where term not in (select term from blocklist)
