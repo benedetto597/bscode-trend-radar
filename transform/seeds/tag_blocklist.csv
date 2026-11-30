@@ -16,8 +16,19 @@ tool,generic tooling
 tools,generic tooling
 automation,generic tooling
 bot,generic tooling
-template,generic boilerplate
 boilerplate,generic boilerplate
 config,generic boilerplate
 dotfiles,generic boilerplate
 hacktoberfest,generic event tag
+template,template/spam
+templates,template/spam
+vn,template/spam
+qr,template/spam
+capcut,template/spam
+preset,template/spam
+presets,template/spam
+edit,template/spam
+edits,template/spam
+viral,template/spam
+fyp,template/spam
+trend,template/spam

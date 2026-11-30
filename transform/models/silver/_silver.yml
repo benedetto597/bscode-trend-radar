@@ -71,7 +71,8 @@ models:
       when all its words are stopwords. The ES and EN stopword lists are applied together,
       since titles often mix both languages. Terms listed in the `tag_blocklist` seed
       (generic / devops words such as ci-cd, github-actions, workflow, cli; normalized the
-      same way) are dropped, so they neither match a content line nor become topics.
+      same way) are dropped; a single-word entry also drops every ngram/tag containing that word
+      (hyphenated tags are split into words), a multi-word entry only the exact term. So they neither match a content line nor become topics.
     columns:
       - name: item_id
         data_tests:
@@ -371,6 +372,60 @@ unit_tests:
         - {topic_key: python basics, content_line: educacion, n_items: 2}
         - {topic_key: self hosted, content_line: repos, n_items: 2}
         - {topic_key: python tutorial, content_line: repos, n_items: 2}
+        - {topic_key: "repo:a/hi1", content_line: repos, n_items: 1}
+        - {topic_key: "repo:b/hi2", content_line: repos, n_items: 1}
+        - {topic_key: "repo:c/lo1", content_line: repos, n_items: 1}
+        - {topic_key: "repo:d/lo2", content_line: repos, n_items: 1}
+
+  - name: test_item_terms_blocklist_word_level
+    description: >
+      A single-word blocklist entry removes every ngram/tag containing that word
+      (hyphenated tags are split into words first); "tutorial" is not listed so it stays.
+    model: item_terms
+    given:
+      - input: ref('items')
+        format: sql
+        rows: |
+          select 'youtube:x' as item_id,
+                 'Tutorial VN Template' as title,
+                 ['QR Code', 'sorting-algorithm', 'capcut-template'] as tags
+      - input: ref('stopwords')
+        rows:
+          - {word: de, language: es}
+      - input: ref('tag_blocklist')
+        rows:
+          - {term: template, reason: template/spam}
+          - {term: vn, reason: template/spam}
+          - {term: qr, reason: template/spam}
+          - {term: capcut, reason: template/spam}
+    expect:
+      rows:
+        - {item_id: "youtube:x", term: sorting algorithm, term_kind: tag}
+
+  - name: test_topics_github_low_stars_educacion_only
+    description: >
+      A 10-star GitHub item whose terms match only educacion keywords creates no educacion
+      topic; the same terms on 500-star items do (repo topics stay in `repos`).
+    model: topics
+    given:
+      - input: ref('items')
+        rows:
+          - {item_id: "github:a/hi1", source: github, platform: github, language: en, iso_week: 2026-W48, owner_id: a, stars: 500}
+          - {item_id: "github:b/hi2", source: github, platform: github, language: en, iso_week: 2026-W48, owner_id: b, stars: 500}
+          - {item_id: "github:c/lo1", source: github, platform: github, language: en, iso_week: 2026-W48, owner_id: c, stars: 10}
+          - {item_id: "github:d/lo2", source: github, platform: github, language: en, iso_week: 2026-W48, owner_id: d, stars: 10}
+      - input: ref('item_terms')
+        rows:
+          - {item_id: "github:a/hi1", term: python basics, term_kind: tag}
+          - {item_id: "github:b/hi2", term: python basics, term_kind: tag}
+          - {item_id: "github:c/lo1", term: python tutorial, term_kind: tag}
+          - {item_id: "github:d/lo2", term: python tutorial, term_kind: tag}
+      - input: ref('line_keywords')
+        rows:
+          - {content_line: educacion, language: en, keyword: python, weight: 1.0}
+    expect:
+      rows:
+        - {topic_key: python basics, content_line: educacion, n_items: 2}
         - {topic_key: "repo:a/hi1", content_line: repos, n_items: 1}
         - {topic_key: "repo:b/hi2", content_line: repos, n_items: 1}
         - {topic_key: "repo:c/lo1", content_line: repos, n_items: 1}

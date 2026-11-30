@@ -14,6 +14,11 @@ blocklist as (
     from {{ ref('tag_blocklist') }}
 ),
 
+-- Single-word entries block every term containing the word; multi-word ones only the exact term.
+blocked_words as (
+    select list(term) as words from blocklist where term not like '% %'
+),
+
 title_words as (
     select item_id, string_split({{ normalize_text('title') }}, ' ') as words
     from items
@@ -54,7 +59,11 @@ meaningful_tags as (
 )
 
 select distinct item_id, term, term_kind from ngram_terms
-where term not in (select term from blocklist)
+where
+    term not in (select term from blocklist)
+    and not coalesce(list_has_any(string_split(term, ' '), (select words from blocked_words)), false)
 union
 select distinct item_id, term, term_kind from meaningful_tags
-where term not in (select term from blocklist)
+where
+    term not in (select term from blocklist)
+    and not coalesce(list_has_any(string_split(term, ' '), (select words from blocked_words)), false)
