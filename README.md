@@ -1,146 +1,346 @@
 # bscode-trend-radar
 
 [![CI](https://github.com/benedetto597/bscode-trend-radar/actions/workflows/ci.yml/badge.svg)](https://github.com/benedetto597/bscode-trend-radar/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/python-3.13%2B-blue)
+![DuckDB](https://img.shields.io/badge/DuckDB-warehouse-yellow)
+![dbt](https://img.shields.io/badge/dbt-core%20%2B%20duckdb-orange)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-A free, terms-compliant trend radar. It ingests YouTube, GitHub, vidIQ and hand-collected CSV data into a medallion warehouse (DuckDB + dbt), scores topics, and writes ranked content ideas to a shared SQLite `ideas` table plus a weekly Markdown/HTML report. Built as a Data Engineering portfolio piece: multi-source ingestion, bronze/silver/gold modeling, tested SQL, quota and retention controls, CI.
+A free, terms-compliant data engineering pipeline that turns multi-platform trend signals from **YouTube**, **GitHub**, **TikTok**, **Instagram**, and manual CSVs into ranked weekly content ideas. It lands immutable raw JSON envelopes in a bronze layer, builds a tested medallion warehouse (**staging → silver → gold**) in **DuckDB + dbt**, and publishes idempotent outputs to a shared **SQLite** `ideas` contract table alongside Markdown/HTML weekly reports.
 
-## Why
+## Overview
 
-- **Replaces a paid tool.** It does the trend discovery a vidIQ subscription would, using free official APIs and the vidIQ free plan within its credit budget.
-- **Feeds a content factory.** Each week it produces scored ideas for four content lines (education, lyrics, products, repos) in Spanish and English, consumed by a separate app through a stable SQLite contract.
-- **Compliant by design.** No scraping, 30-day retention for public YouTube data, quota ledgers, and no credentials in code. See [Compliance](#compliance).
+Discovering high-velocity topics across platforms typically requires paid creator subscriptions or fragile scrapers that violate platform Terms of Service. `bscode-trend-radar` replaces paid trend-discovery tools with a reproducible, local-first warehouse built strictly on official APIs, the vidIQ free-plan MCP connector within its credit budget, and human-collected CSVs.
 
-## Pipeline
+Each week it discovers, normalizes, deduplicates, and scores topics across four content lines (`educacion`, `lyrics`, `productos`, `repos`) in Spanish (`es`) and English (`en`), writing the top candidates to a shared SQLite database (`bscode.db`) consumed by a separate content studio application—while automatically enforcing YouTube's 30-day public-data retention policy and hard local quota caps.
+
+## Features
+
+- **Multi-source, ToS-compliant ingestion** — official YouTube Data API v3 (`mostPopular` charts, rotated search seeds, batched video/channel stats), GitHub REST Search API plus daily repository star snapshots, vidIQ MCP free-plan batches (TikTok/Instagram outliers, TikTok trending sounds, YouTube rising keywords, YouTube outliers/trending shorts), and optional human-collected CSV drops.
+- **Immutable bronze landing zone** — atomic hard-link envelope writes (`one file per source × endpoint × params × day`), secret-parameter guards that reject credential keys before disk writes, and derived JSONL extraction for parsed vidIQ payloads.
+- **Tested medallion warehouse (DuckDB + dbt)** — full table rebuilds from bronze on every run across `staging`, `silver`, and `gold` schemas, backed by dbt schema tests (`unique`, `not_null`, `accepted_values`, `relationships`, custom `between`), singular assertions, and dbt SQL unit tests.
+- **Topic discovery & weighted scoring** — accent-stripped n-gram/tag extraction, shared ES/EN stopword filtering, word-level devops/spam blocklist filtering, 80% substring topic collapsing, and a configurable 0–100 weighted score (`velocity`, `outlier`, `fit`, `competition`, `freshness`, plus a cross-platform bonus).
+- **Idempotent SQLite contract (`ideas`)** — deterministic UUIDv5 primary keys, WAL mode with 5-second busy timeout, studio-owned status preservation (`selected`, `used`, `discarded` rows are never overwritten), and 8-week repeat-topic suppression.
+- **Automated compliance & budget controls** — daily `radar purge` removes expired YouTube public data (>30 days) across bronze, vidIQ inbox, weekly reports, and `ideas.evidence`; a local SQLite ledger caps YouTube daily units (Pacific Time reset) and vidIQ monthly credits.
+- **Weekly executive reports** — Jinja2-rendered Markdown and HTML digests (`YYYY-Www.md` / `.html`) summarizing top ideas per content line, score breakdowns, quota usage, and silent-source alerts.
+
+## Architecture
+
+### Medallion pipeline
+
+Every `dbt build` performs a full rebuild from the bronze landing zone and manual CSV directory, so deleting expired YouTube bronze files during `radar purge` automatically clears stale rows from staging, silver, and gold on the next run.
 
 ```mermaid
 flowchart LR
-    YT[YouTube Data API] --> B
-    GH[GitHub REST API] --> B
-    VQ[vidIQ via Claude Code<br/>scheduled task] --> IN[(vidIQ inbox<br/>raw responses)]
-    IN --> B
-    B[(Bronze<br/>JSON envelopes)] --> D[Derived JSONL<br/>vidIQ items, keywords]
-    D --> ST[dbt staging]
-    CSV[Manual CSV<br/>manual/ dir] --> ST
+    subgraph SRC["Sources (ToS-compliant)"]
+        YT["YouTube Data API v3<br/>sources/youtube.py"]
+        GH["GitHub REST API<br/>sources/github.py"]
+        VQ["vidIQ MCP via Claude Code<br/>TikTok, Instagram, YouTube"]
+        CSV["Manual CSVs<br/>manual/*.csv"]
+    end
+
+    subgraph LAND["Landing & Bronze"]
+        IN[("vidiq_inbox/<br/>plan + manifest + raw txt")]
+        B[("Bronze JSON envelopes<br/>bronze/{youtube,github,vidiq}/")]
+        DER["Derived JSONL<br/>derived/vidiq_{items,keywords}.jsonl"]
+    end
+
+    subgraph WH["DuckDB + dbt Medallion Warehouse"]
+        ST["Staging<br/>stg_youtube__videos, stg_youtube__channels<br/>stg_github__repos, stg_vidiq__items<br/>stg_vidiq__keywords, stg_manual__items<br/>stg_manual__rejected"]
+        SD["dbt Seeds<br/>stopwords, tag_blocklist,<br/>line_keywords"]
+        SI["Silver<br/>items, item_terms,<br/>topics, topic_items"]
+        GO["Gold (Scoring)<br/>item_features,<br/>idea_candidates, idea_evidence"]
+    end
+
+    subgraph OUT["Outputs"]
+        DB[("SQLite Contract DB<br/>bscode.db (ideas, WAL)")]
+        REP["Weekly Report<br/>reports/YYYY-Www.{md,html}"]
+    end
+
+    LED[("SQLite Quota Ledger<br/>ledgers/ledger.db")]
+    PUR["radar purge<br/>30-day YouTube retention"]
+
+    YT --> B
+    GH --> B
+    VQ --> IN
+    IN -->|"radar vidiq ingest"| B
+    B --> DER
     B --> ST
-    ST --> S[Silver<br/>items, item_terms,<br/>topics, topic_items]
-    S --> G[Gold<br/>item_features,<br/>idea_candidates,<br/>idea_evidence]
-    G --> DB[(SQLite ideas<br/>contract)]
-    G --> R[Weekly report<br/>MD + HTML]
-    P[purge<br/>30-day YouTube retention] -.-> IN
-    P -.-> B
-    P -.-> R
-    P -.-> S
-    P -.-> DB
+    DER --> ST
+    CSV --> ST
+    ST --> SI
+    SD --> SI
+    SI --> GO
+    GO -->|"radar export-ideas"| DB
+    DB -->|"radar report"| REP
+    SI -.->|"source freshness"| REP
+    LED -.->|"quota usage"| REP
+
+    YT -.->|"unit cap"| LED
+    IN -.->|"credit cap"| LED
+    PUR -.-> IN
+    PUR -.-> B
+    PUR -.-> REP
+    PUR -.->|"strip YT metrics"| DB
 ```
 
-## Tech stack
+### Gold layer & contract schema
 
-Python 3.13, Typer (CLI), httpx, DuckDB, dbt-core + dbt-duckdb, SQLite (WAL), Jinja2, PyYAML, pytest + respx, ruff, GitHub Actions, gitleaks.
+The gold models in `transform/models/gold/` compute item percentiles, aggregate topic-level scores, and extract ranked metric evidence before `src/bscode_radar/export.py` writes the weekly top 10 per content line and language into the downstream SQLite `ideas` table.
 
-## Repository layout
+```mermaid
+erDiagram
+    item_features {
+        string item_id PK
+        double velocity_pct
+        double outlier_pct
+        double freshness
+    }
+    idea_candidates {
+        string content_line PK
+        string language PK
+        string topic_key PK
+        string iso_week PK
+        string platform
+        double velocity
+        double outlier
+        double freshness
+        double fit
+        double competition
+        double score
+        string[] keywords
+    }
+    idea_evidence {
+        string content_line PK
+        string language PK
+        string topic_key PK
+        string iso_week PK
+        int rank PK
+        string metric_name PK
+        string platform
+        string url
+        double metric_value
+        timestamp observed_at
+    }
+    ideas {
+        text id PK
+        text created_at
+        text platform
+        text content_line
+        text language
+        text title_hint
+        text keywords
+        text evidence
+        real score
+        text status
+    }
 
+    item_features }o--o{ idea_candidates : "top-3 mean via topic_items"
+    idea_candidates ||--o{ idea_evidence : "top-5 items x metrics"
+    idea_candidates ||--o| ideas : "weekly upsert (top 10/bucket)"
 ```
-src/bscode_radar/   CLI, connectors (sources/), bronze writer, ledger, purge, export, report
-transform/          dbt project: models/{staging,silver,gold}, macros, seeds, tests
-config/             seeds.yaml (discovery seeds), scoring.yaml (weights), vidiq_mix.yaml (weekly batch)
-scripts/schedule/   Windows Task Scheduler install/uninstall scripts
-scripts/vidiq/      weekly-task.md, the prompt for the Claude Code scheduled task
-docs/               sources.md, manual-input.md, design spec
-tests/              pytest suite (no network: respx and local fixtures)
-```
 
-## Quickstart (Windows PowerShell)
+### Pipeline stages
 
-```powershell
-git clone https://github.com/benedetto597/bscode-trend-radar.git
-cd bscode-trend-radar
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -e ".[dev]"
-Copy-Item .env.example .env   # then fill in YOUTUBE_API_KEY and, optionally, GITHUB_TOKEN
-
-radar run            # daily: purge -> ingest (YouTube, GitHub) -> dbt build
-radar run --weekly   # also ingests the vidIQ manifest, exports ideas and renders the report
-radar quota          # YouTube units used today, vidIQ credits used this cycle
-```
-
-Other commands: `radar ingest --source youtube|github|vidiq|all`, `radar transform`, `radar export-ideas`, `radar report`, `radar purge`, `radar vidiq plan`, `radar vidiq ingest`.
-
-Data lives outside the repo: `BSCODE_DATA_DIR` (holds the shared `bscode.db`, default `<home>/Documents/Repositorios/bscode-data`) and `RADAR_DATA_DIR` (bronze, warehouse, ledgers, reports, `manual/`; default `<BSCODE_DATA_DIR>/radar`). See `.env.example`. To add data by hand, see [docs/manual-input.md](docs/manual-input.md).
-
-## Scheduling
-
-- **Daily (Windows Task Scheduler):** `scripts/schedule/install-daily-task.ps1` registers `bscode-trend-radar-daily`, running `radar run` at 08:00 and appending to `daily.log`. It ingests and transforms but does not write `ideas`. Remove it with `uninstall-daily-task.ps1`.
-- **Weekly (Claude Code scheduled task):** `scripts/vidiq/weekly-task.md` is the unattended prompt. It runs `radar vidiq plan`, makes only the planned vidIQ MCP calls (budget-checked against `vidiq_balance`), saves raw responses, then runs `radar run --weekly`. Python never calls vidIQ.
-
-## The `ideas` contract
-
-The radar writes a SQLite table `ideas` in `bscode.db`, read by the downstream app.
-
-| Column | Type | Values / meaning |
+| Stage | Module / folder | Responsibility |
 |---|---|---|
-| `id` | TEXT PK | `uuid5(NS, "content_line|language|topic_key|iso_week")` with `NS = uuid5(NAMESPACE_DNS, "bscode-trend-radar")`; re-running never duplicates |
-| `created_at` | TEXT | ISO-8601 UTC; preserved on upsert |
-| `platform` | TEXT | `youtube`, `tiktok`, `instagram`, `facebook`, `github`, `multi` |
-| `content_line` | TEXT | `educacion`, `lyrics`, `productos`, `repos` |
-| `language` | TEXT | `es`, `en`: language of the audience where the signal originated (GitHub counts as `en`) |
-| `title_hint` | TEXT | deterministic template per line and language; the final title is written downstream |
-| `keywords` | TEXT | JSON array of topic keywords |
-| `evidence` | TEXT | JSON array, see below |
-| `score` | REAL | 0-100 |
-| `status` | TEXT | `new`, `selected`, `used`, `discarded` |
-
-- **Concurrency:** the database is opened with `journal_mode=WAL` and `busy_timeout=5000`. The consumer only reads and updates `status`.
-- **Write rules:** an existing row with `status='new'` gets `score`, `evidence`, `keywords` and `title_hint` refreshed; `selected`, `used` and `discarded` rows are never touched. Top 10 per line x language x week. `ideas` is written once a week (`--weekly`), not by the daily run.
-- **Status transitions (studio-owned):** `new` becomes `selected` when the studio drafts the idea, `used` when it is published, and goes back to `new` on reject. The radar never touches rows that are not `new`, except for the 30-day evidence purge.
-- **Suppression:** a `topic_key` that was `selected`, `used` or `discarded` in the last 8 weeks is not proposed again.
-- **Evidence shape:** typed objects: `{"type":"url","platform","url"}`, `{"type":"metric","platform","name","value","observed_at"}`, `{"type":"score","components":{...}}`. Metrics of public YouTube data are stripped after 30 days; URLs and the score stay.
+| **Ingestion** | `src/bscode_radar/sources/` | Fetches YouTube Data API v3, GitHub REST Search + star snapshots, and validates/ingests vidIQ inbox responses into bronze. |
+| **Bronze & derived** | `bronze.py`, `derived.py` | Writes immutable JSON envelopes atomically, maintains empty-source sentinels, and parses vidIQ text responses into typed JSONL. |
+| **Quota & retention** | `ledger.py`, `purge.py` | Tracks daily YouTube units (Pacific Time) and monthly vidIQ credits; deletes >30-day YouTube data and scrubs old metrics from `ideas`. |
+| **Warehouse (dbt)** | `transform/models/{staging,silver,gold}/` | Rebuilds DuckDB tables via a fresh Python subprocess (`warehouse.py`) so file locks close cleanly before downstream reads. |
+| **Export & reporting** | `export.py`, `contract.py`, `report.py` | Upserts weekly ideas into SQLite `bscode.db` with 8-week suppression and renders Markdown + HTML reports with Jinja2. |
 
 ## Scoring
 
-Per topic: `score = min(100, 100 * (0.30*velocity + 0.25*outlier + 0.20*fit + 0.15*competition + 0.10*freshness) + 5 * is_multi)`, each component in [0, 1]. Velocity, outlier and freshness are percentiles within source, language and ISO week (per item, then aggregated per topic); fit and competition are computed per topic.
+Each candidate topic is scored on a **0–100** scale using weights configured in [`config/scoring.yaml`](config/scoring.yaml):
 
-| Component | Weight | Meaning |
+```text
+score = min(100, 100 * (0.30*velocity + 0.25*outlier + 0.20*fit + 0.15*competition + 0.10*freshness) + 5 * is_multi)
+```
+
+Every component lives in `[0, 1]`. `velocity`, `outlier`, and `freshness` are calculated per item in `gold.item_features` and aggregated as the mean of the topic's top 3 item values; `fit` and `competition` are calculated at the topic level.
+
+| Component | Weight | How it is computed |
 |---|---|---|
-| velocity | 0.30 | views per hour (YouTube, vidIQ) or stars per day (GitHub) |
-| outlier | 0.25 | views / owner followers (vidIQ items use vidIQ's breakout multiple instead); 0.5 when followers are unknown |
-| fit | 0.20 | match with the content line's keyword taxonomy |
-| competition | 0.15 | `1 - percent_rank(n_channels)` per content line, language and week; when a vidIQ keyword matches, `1 - competition/100` instead |
-| freshness | 0.10 | decays with item age |
-| multi bonus | +5 | topic seen on 2 or more platforms (score capped at 100) |
+| `velocity` | `0.30` | `percent_rank()` within `(source, language, iso_week)` of views/hour (YouTube, vidIQ, manual) or stars/day between snapshots >=20 h apart (GitHub). |
+| `outlier` | `0.25` | `percent_rank()` of `views / followers` (or vidIQ's breakout multiple); defaults to `0.5` when follower counts are unavailable (e.g., GitHub or hidden subscribers). |
+| `fit` | `0.20` | Mean strongest keyword weight from `transform/seeds/line_keywords.csv` across the topic's items for its assigned content line. |
+| `competition` | `0.15` | `1 - percent_rank(n_channels)` within `(content_line, language, iso_week)`; overridden by `1 - competition / 100` when a vidIQ keyword matches the normalized `topic_key`. |
+| `freshness` | `0.10` | Exponential decay `exp(-age_days / 7)` from `published_at` to `observed_at` (deterministic across rebuilds); `0.5` when `published_at` is missing. |
+| `multi_bonus` | `+5` | Added when the topic appears across two or more platforms (final score capped at `100`). |
 
-Weights live in `config/scoring.yaml`. Each idea stores the component breakdown in `evidence`.
+Each exported idea preserves its exact component breakdown inside `ideas.evidence`.
 
-## Compliance
+## The `ideas` contract
 
-- **30-day YouTube retention.** `radar purge` runs on every `run`: public YouTube bronze, the YouTube-derived vidIQ responses (raw inbox files and bronze) and weekly reports older than 30 days (reports counted from the report week's Monday) are deleted; YouTube metric entries are removed from `ideas.evidence` when the idea or the metric's `observed_at` is older than 30 days. Plans, manifests, own data and non-YouTube data are kept.
-- **No scraping.** Only official APIs, the vidIQ connector within its plan, and data a human typed into CSV. Excluded sources and reasons are in [docs/sources.md](docs/sources.md).
-- **Private derived score.** The score is an internal number used for personal ranking; it is not published as a YouTube metric.
-- **Quotas.** A local ledger caps YouTube units per day (default 5,000 of 10,000) and vidIQ credits per cycle (130 of 150).
-- **Credentials.** Only via `.env` (git-ignored); gitleaks runs in CI.
-- Terms: [YouTube Terms of Service](https://www.youtube.com/t/terms) and [Google Privacy Policy](https://policies.google.com/privacy).
-- This project is not affiliated with, endorsed by, or sponsored by YouTube, Google, TikTok, Meta, GitHub or vidIQ. All trademarks belong to their owners.
+Weekly runs (`radar run --weekly` or `radar export-ideas`) publish to the `ideas` table in `bscode.db`, read by the downstream studio app.
+
+| Column | Type | Values / semantics |
+|---|---|---|
+| `id` | `TEXT PK` | `uuid5(NS, "content_line\|language\|topic_key\|iso_week")` with `NS = uuid5(NAMESPACE_DNS, "bscode-trend-radar")`; re-runs never create duplicates. |
+| `created_at` | `TEXT` | ISO-8601 UTC timestamp; preserved on upsert. |
+| `platform` | `TEXT` | `youtube`, `tiktok`, `instagram`, `facebook`, `github`, or `multi`. |
+| `content_line` | `TEXT` | `educacion`, `lyrics`, `productos`, or `repos`. |
+| `language` | `TEXT` | `es` or `en` (GitHub repositories count as `en`). |
+| `title_hint` | `TEXT` | Deterministic starter template per content line and language; final copy is written downstream. |
+| `keywords` | `TEXT` | JSON array of topic words plus up to 3 top item tags. |
+| `evidence` | `TEXT` | JSON array of typed objects: `url`, `metric`, and `score`. |
+| `score` | `REAL` | `0`–`100`. |
+| `status` | `TEXT` | `new`, `selected`, `used`, or `discarded`. |
+
+- **Concurrency:** opened with `PRAGMA journal_mode=WAL` and `PRAGMA busy_timeout=5000`; the downstream consumer only reads rows and updates `status`.
+- **Upsert & ownership rules:** top 10 candidates per `content_line × language × iso_week` are exported (`--weekly` only, never during daily runs). Existing `status='new'` rows refresh `score`, `evidence`, `keywords`, and `title_hint`; rows with `selected`, `used`, or `discarded` status are never modified (aside from 30-day YouTube metric scrubbing). Stale `new` rows from the current week that drop out of the top 10 are pruned.
+- **Status transitions (studio-owned):** `new` becomes `selected` when the studio drafts an idea, `used` when published, and returns to `new` on reject.
+- **8-week suppression:** any `topic_key` marked `selected`, `used`, or `discarded` in the prior 8 ISO weeks is suppressed so the studio is not pitched repeats.
+- **Evidence shape:** typed entries — `{"type":"url","platform","url"}`, `{"type":"metric","platform","name","value","observed_at"}`, and `{"type":"score","components":{...}}`.
+
+## Compliance & quotas
+
+- **No scraping:** only official APIs (YouTube Data API v3, GitHub REST API), the vidIQ MCP connector within its free plan, and human-entered CSV files. Excluded platforms (e.g., TikTok Creative Center, `pytrends`, YouTube `suggestqueries`) and their rationales are documented in [`docs/sources.md`](docs/sources.md).
+- **30-day YouTube retention:** `radar purge` runs at the start of every `radar run`. It deletes public YouTube bronze folders, YouTube-derived vidIQ raw inbox/bronze files (`vidiq_outliers`, `vidiq_trending_videos`, `vidiq_youtube_search`), and weekly reports older than 30 days (counted from the report week's Monday), and strips `platform="youtube"` metric entries from `ideas.evidence` once the idea or metric `observed_at` exceeds 30 days (URLs and scores remain). Non-YouTube data, plans, and manifests are retained.
+- **Hard local quota ledgers:** `ledgers/ledger.db` caps YouTube consumption at 5,000 units/day by default (out of 10,000, tracking midnight Pacific Time resets) and vidIQ at 130 credits/monthly cycle (out of 150, reset day 14, 30 credits/week target).
+- **Isolated vidIQ execution:** Python never calls vidIQ directly. `radar vidiq plan` generates a TTL-checked JSON plan; a scheduled Claude Code task ([`scripts/vidiq/weekly-task.md`](scripts/vidiq/weekly-task.md)) verifies `vidiq_balance` before and after each call, writes a crash-safe manifest before spending credits, and hands raw responses to `radar vidiq ingest`.
+- **Private derived score:** the composite 0–100 score is used strictly for private personal ranking and is not republished as an official YouTube metric.
+- **Secrets hygiene:** credentials live only in `.env` (git-ignored), bronze writers refuse forbidden credential parameters, error handlers omit request URLs from logs, and CI runs `gitleaks` across full git history.
+- **Terms & attribution:** governed by the [YouTube Terms of Service](https://www.youtube.com/t/terms) and [Google Privacy Policy](https://policies.google.com/privacy). This project is not affiliated with, endorsed by, or sponsored by YouTube, Google, TikTok, Meta, GitHub, or vidIQ. All trademarks belong to their respective owners.
+
+## Tech stack
+
+| Layer | Technology |
+|---|---|
+| Language & CLI | Python 3.13+, Typer, PyYAML, python-dotenv |
+| HTTP & ingestion | httpx, GitHub REST API, YouTube Data API v3, vidIQ MCP (via Claude Code task) |
+| Warehouse & transforms | DuckDB, dbt-core (`1.12.x`), dbt-duckdb (`1.11.x`) |
+| Operational storage | SQLite (WAL mode) for contract DB (`bscode.db`) and quota ledger (`ledger.db`) |
+| Reporting | Jinja2 (Markdown + HTML templates) |
+| Quality & CI | pytest, respx, Ruff, GitHub Actions, gitleaks |
+| Local automation | Windows Task Scheduler PowerShell scripts, Claude Code scheduled task |
+
+## Getting started
+
+### Prerequisites
+
+- Python 3.13 or newer
+- A YouTube Data API v3 key (optional — YouTube ingestion is skipped cleanly if omitted)
+- Optional: a read-only GitHub token (or authenticated `gh` CLI for higher search rate limits)
+
+### Install and run
+
+```bash
+git clone https://github.com/benedetto597/bscode-trend-radar.git
+cd bscode-trend-radar
+python -m venv .venv
+source .venv/bin/activate          # Windows PowerShell: .\.venv\Scripts\Activate.ps1
+pip install -e ".[dev]"
+
+cp .env.example .env               # Windows PowerShell: Copy-Item .env.example .env
+# Edit .env and add YOUTUBE_API_KEY (and optionally GITHUB_TOKEN)
+```
+
+Run the pipeline:
+
+```bash
+radar run              # daily: purge -> ingest (YouTube, GitHub) -> dbt build
+radar run --weekly     # weekly: also ingests vidIQ manifest, exports ideas, renders report
+radar quota            # inspect YouTube units used today and vidIQ credits this cycle
+```
+
+Individual subcommands are available for targeted runs:
+
+```bash
+radar ingest --source youtube      # youtube | github | vidiq | all (all excludes vidiq)
+radar transform                    # rebuild derived vidIQ JSONL + run dbt build
+radar export-ideas                 # upsert this week's top ideas into bscode.db
+radar report                       # render YYYY-Www.md and YYYY-Www.html
+radar purge                        # enforce 30-day YouTube retention
+radar vidiq plan                   # write the weekly vidIQ MCP call plan
+radar vidiq ingest                 # validate and land vidIQ inbox responses into bronze
+```
+
+### Scheduling
+
+- **Daily (Windows Task Scheduler):** run [`scripts/schedule/install-daily-task.ps1`](scripts/schedule/install-daily-task.ps1) to register `bscode-trend-radar-daily` at 08:00 local time (logs to `logs/daily.log`; ingests and rebuilds DuckDB without writing `ideas`). Remove it with [`scripts/schedule/uninstall-daily-task.ps1`](scripts/schedule/uninstall-daily-task.ps1).
+- **Weekly (Claude Code scheduled task):** [`scripts/vidiq/weekly-task.md`](scripts/vidiq/weekly-task.md) runs `radar vidiq plan`, executes only the planned MCP calls with balance guards, and finishes with `radar run --weekly`.
+
+## Configuration
+
+Copy [`.env.example`](.env.example) to `.env` (loaded automatically from the repo root; environment variables override `.env`):
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `BSCODE_DATA_DIR` | `<home>/Documents/Repositorios/bscode-data` | Shared directory holding the contract database `bscode.db`. |
+| `RADAR_DATA_DIR` | `<BSCODE_DATA_DIR>/radar` | Working data root (`bronze/`, `derived/`, `warehouse.duckdb`, `ledgers/`, `reports/`, `manual/`, `logs/`, `vidiq_inbox/`). |
+| `YOUTUBE_API_KEY` | *(unset)* | YouTube Data API v3 key; if unset, YouTube ingestion is skipped. |
+| `GITHUB_TOKEN` | *(fallback: `gh auth token`)* | Read-only GitHub token for higher REST Search rate limits. |
+| `RADAR_YT_DAILY_UNITS` | `5000` | Local hard cap on YouTube API units per Pacific Time day. |
+| `RADAR_VIDIQ_CYCLE_CAP` | `130` | Local hard cap on vidIQ credits per monthly billing cycle. |
+
+Additional YAML configuration files live in `config/`:
+- [`config/seeds.yaml`](config/seeds.yaml) — YouTube ES/EN discovery queries and GitHub search qualifiers.
+- [`config/scoring.yaml`](config/scoring.yaml) — gold scoring weights and cross-platform bonus.
+- [`config/vidiq_mix.yaml`](config/vidiq_mix.yaml) — rotating weekly vidIQ MCP tool mix and per-call TTLs.
+
+To add human-collected trend rows by hand (e.g., TikTok Creative Center or Google Trends exports), drop CSVs into `<RADAR_DATA_DIR>/manual/` following [`docs/manual-input.md`](docs/manual-input.md).
 
 ## Testing
 
-```powershell
+```bash
 ruff check .
 ruff format --check .
 pytest -q
 ```
 
-pytest covers connectors (mocked HTTP with respx), ledger, purge, export, report and the contract schema; the dbt project carries unit and data tests (`unique`, `not_null`, `accepted_values`, custom singular tests), run as part of the transform step. CI (GitHub Actions) runs ruff and pytest on every push and a gitleaks scan over the full history.
+- **Python suite (`pytest`):** runs completely offline using `respx` HTTP mocks and local fixtures under `tests/fixtures/`, covering connectors, bronze atomicity, ledger/quota windows, 30-day purge logic, export/suppression rules, reporting, CLI orchestration, and end-to-end runs.
+- **dbt tests:** schema tests (`unique`, `not_null`, `accepted_values`, `relationships`, custom `between`), singular assertions (`assert_no_rejected_manual_rows`, `assert_topic_items_match_topics`), and SQL unit tests across silver and gold models run automatically during `radar transform` (`dbt build`).
+- **CI (`.github/workflows/ci.yml`):** runs `ruff check`, `ruff format --check`, and `pytest -q` on Python 3.13, plus a full-history `gitleaks` secret scan on every push and pull request.
+
+## Project structure
+
+```text
+bscode-trend-radar/
+├── config/
+│   ├── scoring.yaml           # Gold scoring weights and multi-platform bonus
+│   ├── seeds.yaml             # YouTube (es/en) and GitHub discovery queries
+│   └── vidiq_mix.yaml         # Rotating weekly vidIQ MCP batch plan & TTLs
+├── docs/
+│   ├── sources.md             # Platform ToS, rate-limit, and exclusion matrix
+│   └── manual-input.md        # CSV schema and rules for hand-collected trends
+├── scripts/
+│   ├── schedule/              # Windows Task Scheduler install/uninstall scripts
+│   └── vidiq/weekly-task.md   # Unattended Claude Code prompt for weekly vidIQ runs
+├── src/bscode_radar/
+│   ├── cli.py                 # Typer CLI entry point (`radar`)
+│   ├── settings.py            # Environment / .env configuration and data paths
+│   ├── bronze.py              # Atomic JSON envelope writer & empty-source sentinels
+│   ├── derived.py             # Builds derived JSONL tables from vidIQ bronze
+│   ├── ledger.py              # SQLite quota ledger (YouTube PT day, vidIQ cycle)
+│   ├── purge.py               # 30-day YouTube retention cleanup across all stores
+│   ├── warehouse.py           # Subprocess wrapper for `dbt build` on DuckDB
+│   ├── contract.py            # Shared SQLite `ideas` schema & WAL connection
+│   ├── export.py              # Weekly idempotent upsert & 8-week suppression
+│   ├── report.py              # Weekly Markdown + HTML report renderer
+│   ├── sources/               # YouTube, GitHub, and vidIQ plan/ingest/parse modules
+│   └── templates/             # Jinja2 templates for weekly MD/HTML reports
+├── transform/
+│   ├── dbt_project.yml        # DuckDB dbt project configuration & defaults
+│   ├── macros/                # Bronze reader and text normalization SQL macros
+│   ├── seeds/                 # Stopwords, tag blocklist, and content-line keywords
+│   ├── models/
+│   │   ├── staging/           # Source-aligned staging models (YouTube, GitHub, vidIQ, manual)
+│   │   ├── silver/            # Unified items, item_terms, topics, topic_items
+│   │   └── gold/              # item_features, idea_candidates, idea_evidence
+│   └── tests/                 # Custom generic (`between`) and singular dbt tests
+├── tests/                     # Offline pytest suite + HTTP/bronze fixtures
+├── .env.example               # Documented environment variable template
+└── pyproject.toml             # Package metadata, dependencies, Ruff & pytest config
+```
 
 ## Roadmap
 
-- **Phase 3:** Instagram Graph API hashtag search (after App Review; ledger capped at 25 of 30 hashtags per 7 days).
-- **Phase 4:** Facebook Page Insights as a feedback signal on own performance.
-- **Phase 5:** TikTok Display API and YouTube Analytics for the own account.
-
-## En español
-
-Radar de tendencias gratuito y conforme a los términos de cada plataforma. Ingiere YouTube, GitHub, vidIQ (plan gratis, mediante una tarea programada de Claude Code) y CSV manuales; los modela en capas bronze, silver y gold con dbt y DuckDB, y escribe ideas puntuadas en la tabla SQLite `ideas`, que consume una app aparte, además de un reporte semanal. Los datos públicos de YouTube se borran a los 30 días y no se hace scraping. Más detalle de fuentes en [docs/sources.md](docs/sources.md).
+- **Phase 3:** Instagram Graph API Hashtag Search connector (after App Review, ledger-capped at 25 of 30 unique hashtags per rolling 7 days).
+- **Phase 4:** Facebook Page Insights integration as a feedback signal on own-content performance.
+- **Phase 5:** TikTok Display API and YouTube Analytics API for own-channel performance metrics.
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+[MIT](LICENSE) © 2026 Edgar Benedetto
