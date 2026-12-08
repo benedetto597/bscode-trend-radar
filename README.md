@@ -5,6 +5,11 @@
 ![DuckDB](https://img.shields.io/badge/DuckDB-warehouse-yellow)
 ![dbt](https://img.shields.io/badge/dbt-core%20%2B%20duckdb-orange)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![Live demo](https://img.shields.io/badge/live-demo-2ea44f)](https://bscode-trend-radar.pages.dev)
+
+🔗 **Live demo:** https://bscode-trend-radar.pages.dev
+
+![Weekly radar report built from synthetic data](docs/assets/demo.jpg)
 
 A free, terms-compliant data engineering pipeline that turns multi-platform trend signals from **YouTube**, **GitHub**, **TikTok**, **Instagram**, and manual CSVs into ranked weekly content ideas. It lands immutable raw JSON envelopes in a bronze layer, builds a tested medallion warehouse (**staging → silver → gold**) in **DuckDB + dbt**, and publishes idempotent outputs to a shared **SQLite** `ideas` contract table alongside Markdown/HTML weekly reports.
 
