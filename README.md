@@ -257,6 +257,16 @@ radar vidiq plan                   # write the weekly vidIQ MCP call plan
 radar vidiq ingest                 # validate and land vidIQ inbox responses into bronze
 ```
 
+### Demo report
+
+Generate a standalone HTML report by running the full pipeline (bronze → `dbt build` → `export_ideas` → `render_report`) on deterministic synthetic data, with no API keys or network calls:
+
+```bash
+python -m bscode_radar.demo --out site
+```
+
+The generated report is written to `site/index.html` (git-ignored).
+
 ### Scheduling
 
 - **Daily (Windows Task Scheduler):** run [`scripts/schedule/install-daily-task.ps1`](scripts/schedule/install-daily-task.ps1) to register `bscode-trend-radar-daily` at 08:00 local time (logs to `logs/daily.log`; ingests and rebuilds DuckDB without writing `ideas`). Remove it with [`scripts/schedule/uninstall-daily-task.ps1`](scripts/schedule/uninstall-daily-task.ps1).
@@ -319,6 +329,7 @@ bscode-trend-radar/
 │   ├── contract.py            # Shared SQLite `ideas` schema & WAL connection
 │   ├── export.py              # Weekly idempotent upsert & 8-week suppression
 │   ├── report.py              # Weekly Markdown + HTML report renderer
+│   ├── demo.py                # Static HTML demo report builder on synthetic data
 │   ├── sources/               # YouTube, GitHub, and vidIQ plan/ingest/parse modules
 │   └── templates/             # Jinja2 templates for weekly MD/HTML reports
 ├── transform/

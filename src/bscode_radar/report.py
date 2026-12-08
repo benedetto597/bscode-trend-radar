@@ -142,7 +142,13 @@ def _last_data(settings: Settings, week: str) -> tuple[dict[str, str] | None, li
     return (last or None), silent
 
 
-def render_report(settings: Settings, ledger: Ledger, now: datetime) -> tuple[Path, Path]:
+def render_report(
+    settings: Settings,
+    ledger: Ledger,
+    now: datetime,
+    *,
+    demo_banner: dict[str, str] | None = None,
+) -> tuple[Path, Path]:
     now = now.replace(tzinfo=UTC) if now.tzinfo is None else now.astimezone(UTC)
     week = iso_week(now.date())
     last_data, silent = _last_data(settings, week)
@@ -157,6 +163,7 @@ def render_report(settings: Settings, ledger: Ledger, now: datetime) -> tuple[Pa
         "yt_cap": settings.youtube_daily_unit_cap,
         "last_data": last_data,
         "silent_sources": silent,
+        "demo_banner": demo_banner,
     }
     settings.reports_dir.mkdir(parents=True, exist_ok=True)
     md_path = settings.reports_dir / f"{week}.md"

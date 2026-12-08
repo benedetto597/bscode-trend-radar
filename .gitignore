@@ -10,3 +10,4 @@ transform/dbt_packages/
 *.duckdb
 *.db
 .superpowers/
+site/

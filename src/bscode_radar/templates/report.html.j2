@@ -3,28 +3,39 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
 <title>Radar semanal {{ week }}</title>
 <style>
 :root { --bg:#fafafa; --fg:#1b1b1f; --muted:#62626b; --card:#fff; --line:#e2e2e8; --accent:#3b5bdb; }
 @media (prefers-color-scheme: dark) {
   :root { --bg:#121214; --fg:#ececf0; --muted:#9a9aa5; --card:#1c1c20; --line:#303036; --accent:#8da2fb; }
 }
+*, *::before, *::after { box-sizing:border-box; }
 body { background:var(--bg); color:var(--fg); font:16px/1.5 system-ui,sans-serif; margin:0; padding:24px 16px; }
 main { max-width:860px; margin:0 auto; }
 h1 { font-size:1.6rem; margin:0 0 4px; }
 h2 { font-size:1.2rem; margin:32px 0 8px; border-bottom:1px solid var(--line); padding-bottom:4px; }
 .muted { color:var(--muted); font-size:.9rem; }
-.idea { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px 14px; margin:10px 0; }
+.demo-banner { background:var(--card); border:1px solid var(--line); border-left:4px solid var(--accent); border-radius:8px; padding:12px 14px; margin:0 0 20px; overflow-wrap:anywhere; }
+.demo-banner p { margin:0; }
+.demo-banner p + p { margin-top:6px; }
+.idea { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px 14px; margin:10px 0; overflow-wrap:anywhere; }
 .idea h3 { font-size:1rem; margin:0 0 4px; }
 .badge { display:inline-block; font-size:.75rem; font-weight:600; border:1px solid var(--line); border-radius:4px; padding:0 6px; margin-right:6px; color:var(--accent); }
-.score { float:right; font-weight:700; }
+.score { float:right; font-weight:700; margin-left:8px; }
 ul { margin:4px 0 0; padding-left:20px; }
 a { color:var(--accent); overflow-wrap:anywhere; }
-footer { margin-top:40px; border-top:1px solid var(--line); padding-top:12px; }
+footer { margin-top:40px; border-top:1px solid var(--line); padding-top:12px; overflow-wrap:anywhere; }
 </style>
 </head>
 <body>
 <main>
+{% if demo_banner %}
+<aside class="demo-banner" role="note">
+<p><strong>{{ demo_banner.title }}</strong> — {{ demo_banner.es }}</p>
+<p class="muted">{{ demo_banner.en }} · <a href="{{ demo_banner.repo_url }}" rel="noopener noreferrer">{{ demo_banner.repo_url }}</a></p>
+</aside>
+{% endif %}
 <h1>Radar semanal {{ week }}</h1>
 <p class="muted">Generado: {{ generated_at }}</p>
 {% for title, ideas in lines %}
