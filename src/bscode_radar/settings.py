@@ -65,6 +65,19 @@ class Settings:
         return self.radar_data_dir / "vidiq_inbox"
 
     @property
+    def dbt_target_dir(self) -> Path:
+        """dbt artifacts (manifest, compiled SQL) live with the data, not in the repo."""
+        return self.radar_data_dir / "dbt" / "target"
+
+    @property
+    def dbt_log_dir(self) -> Path:
+        return self.radar_data_dir / "dbt" / "logs"
+
+    @property
+    def lock_path(self) -> Path:
+        return self.radar_data_dir / "radar.lock"
+
+    @property
     def vidiq_plan_path(self) -> Path:
         return self.radar_data_dir / "vidiq_plan.json"
 

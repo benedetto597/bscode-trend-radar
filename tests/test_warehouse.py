@@ -251,6 +251,10 @@ def test_run_dbt_passes_weights_as_vars(tmp_path, monkeypatch):
         assert dbt_vars["bronze_dir"] == settings.bronze_dir.as_posix()
         assert kwargs["env"][WAREHOUSE_ENV] == settings.warehouse_path.as_posix()
         assert Path(kwargs["cwd"]) == warehouse.PROJECT_DIR
+        # dbt artifacts live with the data, never in transform/target
+        assert Path(cmd[cmd.index("--target-path") + 1]) == settings.dbt_target_dir
+        assert Path(cmd[cmd.index("--log-path") + 1]) == settings.dbt_log_dir
+        assert settings.radar_data_dir in settings.dbt_target_dir.parents
 
 
 def test_run_dbt_failure_includes_output_tail(tmp_path, monkeypatch):

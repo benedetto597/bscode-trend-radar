@@ -14,6 +14,7 @@ from bscode_radar.export import export_ideas
 from bscode_radar.ledger import Ledger
 from bscode_radar.purge import purge
 from bscode_radar.report import render_report
+from bscode_radar.runlock import RunLocked, acquire, release
 from bscode_radar.seeds import load_seeds
 from bscode_radar.settings import Settings, configure_logging, load_settings
 from bscode_radar.sources import IngestResult
@@ -150,11 +151,26 @@ def _exit(ok: bool) -> None:
         raise typer.Exit(1)
 
 
+# Commands that write bronze, the warehouse, the contract DB or the vidIQ inbox.
+LOCKED_COMMANDS = frozenset(
+    {"ingest", "transform", "export-ideas", "report", "purge", "run", "vidiq"}
+)
+
+
 @app.callback()
 def main(ctx: typer.Context) -> None:
     settings = load_settings()
     configure_logging(settings.logs_dir)
     ctx.obj = settings
+    command = ctx.invoked_subcommand or ""
+    if command in LOCKED_COMMANDS:
+        try:
+            acquire(settings.lock_path, command)
+        except RunLocked as exc:
+            log.warning("%s", exc)
+            typer.echo(str(exc))
+            raise typer.Exit(1) from None
+        ctx.call_on_close(lambda: release(settings.lock_path))
 
 
 @app.command()

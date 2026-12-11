@@ -6,6 +6,8 @@ profile: radar
 model-paths: ["models"]
 macro-paths: ["macros"]
 seed-paths: ["seeds"]
+# run_dbt passes --target-path/--log-path under RADAR_DATA_DIR/dbt; this is only the fallback
+# for a bare `dbt` call inside transform/ (git-ignored).
 target-path: "target"
 clean-targets: ["target", "logs"]
 

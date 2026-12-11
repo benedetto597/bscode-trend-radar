@@ -454,3 +454,26 @@ def test_fully_ingested_manifest_does_not_block_later_week(settings, ledger):
     stage(settings, ledger)
     ingest_vidiq(settings, ledger, NOW)
     assert blocker(settings, ledger, datetime(2026, 12, 7, 9, tzinfo=UTC)) is None
+
+
+@pytest.mark.parametrize(
+    "patch",
+    [
+        {"key": ""},
+        {"tool": 7},
+        {"file": None},
+        {"status": "finished"},
+        {"balance_before": "150"},
+        {"balance_after": True},
+        {"balance_after": -1},
+    ],
+)
+def test_invalid_manifest_entry_is_neither_booked_nor_landed(settings, ledger, patch):
+    call, manifest = stage(settings, ledger)
+    row = json.loads(manifest.read_text(encoding="utf-8"))
+    row[0].update(patch)
+    manifest.write_text(json.dumps(row), encoding="utf-8")
+    result = ingest_vidiq(settings, ledger, NOW)
+    assert result.files_written == 0 and result.units_used == 0
+    assert any(s.startswith("bad_entry:") for s in result.skipped)
+    assert ledger.vidiq_credits_in_cycle(NOW) == 0

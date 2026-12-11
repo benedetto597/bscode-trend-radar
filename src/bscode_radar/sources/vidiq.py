@@ -169,6 +169,26 @@ def _read_manifest(path: Path) -> list[dict]:
     return entries
 
 
+_STATUSES = (None, "started", "done")
+
+
+def _entry_problem(entry: dict) -> str | None:
+    """Field-level check of a manifest entry written by the scheduled task."""
+    for name in ("key", "tool", "file"):
+        value = entry.get(name)
+        if not isinstance(value, str) or not value.strip():
+            return f"missing {name}"
+    if entry.get("status") not in _STATUSES:
+        return "bad status"
+    for name in ("balance_before", "balance_after"):
+        value = entry.get(name)
+        if value is not None and (isinstance(value, bool) or not isinstance(value, int)):
+            return f"{name} is not an integer"
+        if isinstance(value, int) and value < 0:
+            return f"{name} is negative"
+    return None
+
+
 def _manifest_unresolved(manifest: Path) -> bool:
     """True when the manifest is unreadable or lists entries missing from ingested.json."""
     try:
@@ -206,7 +226,13 @@ def ingest_vidiq(settings: Settings, ledger: Ledger, now: datetime) -> IngestRes
             continue
         for entry in entries:
             key = entry.get("key", "")
-            if key in done:
+            if isinstance(key, str) and key in done:
+                continue
+            bad = _entry_problem(entry)
+            if bad is not None:
+                # never book or land an entry we cannot trust; it keeps the plan blocked
+                log.warning("vidiq: invalid manifest entry in %s (%s)", day_dir.name, bad)
+                result.skipped.append(f"bad_entry:{key if isinstance(key, str) and key else '?'}")
                 continue
             call = planned.get(key)
             if call is None:

@@ -63,6 +63,10 @@ def run_dbt(settings: Settings, args: list[str], extra_vars: dict | None = None)
         str(PROJECT_DIR),
         "--profiles-dir",
         str(PROJECT_DIR),
+        "--target-path",
+        str(settings.dbt_target_dir),
+        "--log-path",
+        str(settings.dbt_log_dir),
         "--vars",
         json.dumps(dbt_vars),
     ]
