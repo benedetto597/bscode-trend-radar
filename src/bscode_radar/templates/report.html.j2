@@ -6,80 +6,171 @@
 <link rel="icon" href="data:,">
 <title>Radar semanal {{ week }}</title>
 <style>
-:root { --bg:#fafafa; --fg:#1b1b1f; --muted:#62626b; --card:#fff; --line:#e2e2e8; --accent:#3b5bdb; }
-@media (prefers-color-scheme: dark) {
-  :root { --bg:#121214; --fg:#ececf0; --muted:#9a9aa5; --card:#1c1c20; --line:#303036; --accent:#8da2fb; }
+{{ kit_css | safe }}
+:root { --accent:#A65C08; }
+@media (prefers-color-scheme: dark) { :root { --accent:#F0A847; } }
+
+.lines-nav { display:flex; flex-wrap:wrap; gap:8px; margin:24px 0 0; padding:0; list-style:none; }
+.lines-nav a { display:inline-flex; gap:8px; align-items:baseline; padding:6px 12px; border:1px solid var(--rule);
+  border-radius:var(--radius-control); background:var(--surface); color:var(--ink); text-decoration:none; }
+.lines-nav a:hover { border-color:var(--accent); }
+.lines-nav .dk-num { color:var(--graphite); font-size:.875rem; }
+
+.line { margin-block:48px; scroll-margin-top:16px; }
+.line-head { display:flex; align-items:baseline; justify-content:space-between; gap:12px;
+  border-bottom:1px solid var(--rule); padding-bottom:8px; margin-bottom:8px; }
+.line-head h2 { margin:0; font-stretch:75%; font-size:1.75rem; }
+.empty { color:var(--graphite); padding:16px 0; margin:0; }
+
+.idea { display:grid; grid-template-columns:96px minmax(0, 1fr); gap:20px; padding:20px 0;
+  border-bottom:1px solid var(--rule); overflow-wrap:anywhere; }
+.idea:last-child { border-bottom:0; }
+.score { display:block; font-size:2rem; font-weight:650; font-stretch:75%; line-height:1;
+  font-variant-numeric:tabular-nums; margin-bottom:8px; }
+.score-label { display:block; font-size:.75rem; color:var(--graphite); margin-top:6px; }
+.idea h3 { font-size:1.125rem; margin:0 0 6px; line-height:1.3; }
+.badge { display:inline-block; vertical-align:2px; font-size:.75rem; font-weight:600; padding:0 6px; margin-right:8px;
+  border-radius:4px; color:var(--accent); border:1px solid color-mix(in srgb, var(--accent) 45%, var(--rule)); }
+.meta { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:14px; }
+.components { display:grid; grid-template-columns:repeat(auto-fill, minmax(132px, 1fr)); gap:10px 20px; margin:0 0 12px; }
+.components div { display:grid; grid-template-columns:1fr auto; gap:4px 8px; align-items:baseline; font-size:.8125rem; }
+.components dt { color:var(--graphite); }
+.components dd { margin:0; font-variant-numeric:tabular-nums; }
+.components .dk-meter { grid-column:1 / -1; height:4px; }
+details { font-size:.9375rem; }
+summary { cursor:pointer; color:var(--accent); font-weight:600; width:max-content; }
+.evidence { display:grid; grid-template-columns:max-content minmax(0, 1fr); gap:4px 16px; margin:10px 0 0; }
+.evidence dt { color:var(--graphite); }
+.evidence dd { margin:0; font-variant-numeric:tabular-nums; }
+.links { margin:10px 0 0; padding-left:18px; }
+.links li + li { margin-top:2px; }
+
+.status-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:24px; }
+.status-grid h2 { font-size:1rem; margin-bottom:8px; color:var(--ink); }
+.status-grid ul { margin:0; padding-left:18px; }
+@media (max-width: 560px) {
+  .idea { grid-template-columns:minmax(0, 1fr); gap:10px; }
+  .score { display:inline-block; margin-right:8px; }
 }
-*, *::before, *::after { box-sizing:border-box; }
-body { background:var(--bg); color:var(--fg); font:16px/1.5 system-ui,sans-serif; margin:0; padding:24px 16px; }
-main { max-width:860px; margin:0 auto; }
-h1 { font-size:1.6rem; margin:0 0 4px; }
-h2 { font-size:1.2rem; margin:32px 0 8px; border-bottom:1px solid var(--line); padding-bottom:4px; }
-.muted { color:var(--muted); font-size:.9rem; }
-.demo-banner { background:var(--card); border:1px solid var(--line); border-left:4px solid var(--accent); border-radius:8px; padding:12px 14px; margin:0 0 20px; overflow-wrap:anywhere; }
-.demo-banner p { margin:0; }
-.demo-banner p + p { margin-top:6px; }
-.idea { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px 14px; margin:10px 0; overflow-wrap:anywhere; }
-.idea h3 { font-size:1rem; margin:0 0 4px; }
-.badge { display:inline-block; font-size:.75rem; font-weight:600; border:1px solid var(--line); border-radius:4px; padding:0 6px; margin-right:6px; color:var(--accent); }
-.score { float:right; font-weight:700; margin-left:8px; }
-ul { margin:4px 0 0; padding-left:20px; }
-a { color:var(--accent); overflow-wrap:anywhere; }
-footer { margin-top:40px; border-top:1px solid var(--line); padding-top:12px; overflow-wrap:anywhere; }
 </style>
 </head>
 <body>
-<main>
+<header class="dk-plate">
+<div class="dk-wrap">
 {% if demo_banner %}
-<aside class="demo-banner" role="note">
-<p><strong>{{ demo_banner.title }}</strong> — {{ demo_banner.es }}</p>
-<p class="muted">{{ demo_banner.en }} · <a href="{{ demo_banner.repo_url }}" rel="noopener noreferrer">{{ demo_banner.repo_url }}</a></p>
-</aside>
+<div class="dk-plate__top">
+<span class="dk-plate__owner">Portafolio de Edgar Benedetto</span>
+<a class="dk-plate__source" href="{{ demo_banner.repo_url }}" rel="noopener noreferrer">Ver código en GitHub</a>
+</div>
 {% endif %}
-<h1>Radar semanal {{ week }}</h1>
-<p class="muted">Generado: {{ generated_at }}</p>
+<div class="dk-plate__grid">
+<div>
+<h1 class="dk-plate__name">Radar semanal {{ week }}</h1>
+<p class="dk-plate__summary">Ideas de contenido puntuadas a partir de lo que crece en YouTube, TikTok, Instagram y GitHub: cuánto acelera, cuánto supera a su canal y cuánta competencia tiene.</p>
+</div>
+<dl class="dk-plate__specs">
+{% if demo_banner %}
+<dt>Stack</dt>
+<dd class="dk-chips"><span class="dk-chip">Python</span><span class="dk-chip">DuckDB</span><span class="dk-chip">dbt</span><span class="dk-chip">SQLite</span><span class="dk-chip">Jinja</span></dd>
+<dt>Datos</dt>
+<dd role="note"><strong>{{ demo_banner.title }}</strong>: {{ demo_banner.es }}</dd>
+<dt>Fuente</dt>
+<dd><a href="{{ demo_banner.repo_url }}" rel="noopener noreferrer">{{ demo_banner.repo_url.split("github.com/")[-1] }}</a></dd>
+{% endif %}
+<dt>Generado</dt>
+<dd class="dk-num">{{ generated_at }}</dd>
+</dl>
+</div>
+<nav aria-label="Líneas de contenido">
+<ul class="lines-nav">
 {% for title, ideas in lines %}
-<section>
+<li><a href="#linea-{{ loop.index }}">{{ title }} <span class="dk-num">{{ ideas | length }}</span></a></li>
+{% endfor %}
+</ul>
+</nav>
+</div>
+</header>
+<main class="dk-wrap">
+{% for title, ideas in lines %}
+<section class="line" id="linea-{{ loop.index }}">
+<div class="line-head">
 <h2>{{ title }}</h2>
+<span class="dk-muted dk-num">{{ ideas | length }} {{ "idea" if ideas | length == 1 else "ideas" }}</span>
+</div>
 {% if not ideas %}
-<p class="muted">Sin ideas esta semana</p>
+<p class="empty">Sin ideas esta semana</p>
 {% endif %}
 {% for i in ideas %}
 <article class="idea">
+<div>
 <span class="score">{{ "%.1f"|format(i.score) }}</span>
+<span class="dk-meter" aria-hidden="true"><span style="--v:{{ "%g"|format(([[i.score / 100, 1.0]|min, 0.0]|max)|round(3)) }}"></span></span>
+<span class="score-label">puntaje de 100</span>
+</div>
+<div>
 <h3><span class="badge">{{ i.language }}</span>{{ i.title }}</h3>
-<div class="muted">{{ i.status }} · {{ i.platform }}</div>
+<div class="meta">
+<span class="dk-chip">{{ i.platform }}</span>
+<span class="dk-chip">{{ i.status }}</span>
+</div>
 {% if i.components %}
-<div class="muted">{% for k, v in i.components %}{{ k }} {{ "%.2f"|format(v) }}{{ " · " if not loop.last }}{% endfor %}</div>
-{% endif %}
-{% if i.metrics or i.links %}
-<ul>
-{% for m in i.metrics %}
-<li>{{ m }}</li>
+<dl class="components">
+{% for k, v in i.components %}
+<div><dt>{{ k }}</dt><dd>{{ "%.2f"|format(v) }}</dd><span class="dk-meter" aria-hidden="true"><span style="--v:{{ "%.2f"|format(v) }}"></span></span></div>
 {% endfor %}
+</dl>
+{% endif %}
+{% if i.metric_pairs or i.links %}
+<details>
+<summary>Evidencia ({{ i.metric_pairs | length + i.links | length }})</summary>
+{% if i.metric_pairs %}
+<dl class="evidence">
+{% for name, value in i.metric_pairs %}
+<dt>{{ name }}</dt><dd>{{ value }}</dd>
+{% endfor %}
+</dl>
+{% endif %}
+{% if i.links %}
+<ul class="links">
 {% for url in i.links %}
 <li><a href="{{ url }}" rel="noopener noreferrer">{{ url }}</a></li>
 {% endfor %}
 </ul>
 {% endif %}
+</details>
+{% endif %}
+</div>
 </article>
 {% endfor %}
 </section>
 {% endfor %}
-<footer>
-<p>vidIQ: {{ vidiq_used }}/{{ vidiq_cap }}<br>YouTube: {{ yt_units }}/{{ yt_cap }} units today</p>
-<p>Last data per source:</p>
+</main>
+<footer class="dk-footer">
+<div class="dk-wrap status-grid">
+<div>
+<h2>Presupuesto de APIs</h2>
+<ul>
+<li class="dk-num">vidIQ: {{ vidiq_used }}/{{ vidiq_cap }} créditos del ciclo</li>
+<li class="dk-num">YouTube: {{ yt_units }}/{{ yt_cap }} unidades hoy</li>
+</ul>
+</div>
+<div>
+<h2>Último dato por fuente</h2>
 <ul>
 {% if last_data %}
 {% for source, at in last_data.items() %}
-<li>{{ source }}: {{ at }}</li>
+<li>{{ source }}: <span class="dk-num">{{ at }}</span></li>
 {% endfor %}
 {% else %}
-<li>no data</li>
+<li>sin datos</li>
 {% endif %}
 </ul>
-<p>Sources with no data this week: {{ silent_sources|join(", ") if silent_sources else "none" }}</p>
+</div>
+<div>
+<h2>Fuentes sin datos esta semana</h2>
+<p>{{ silent_sources|join(", ") if silent_sources else "ninguna" }}</p>
+</div>
+</div>
 </footer>
-</main>
 </body>
 </html>

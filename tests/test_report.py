@@ -7,7 +7,7 @@ import pytest
 
 from bscode_radar.contract import connect_contract
 from bscode_radar.ledger import Ledger
-from bscode_radar.report import render_report
+from bscode_radar.report import _fmt_value, render_report
 from bscode_radar.settings import Settings
 
 NOW = datetime(2026, 11, 26, 12, 0, tzinfo=UTC)  # 2026-W48
@@ -129,3 +129,29 @@ def test_rerun_overwrites_and_creates_dir(settings, ledger):
     second = render_report(settings, ledger, NOW)
     assert first == second
     assert "Fresh idea" in second[0].read_text(encoding="utf-8")
+
+
+def test_fmt_value_rounds_floats():
+    assert _fmt_value(12.916666666666666) == "12.92"
+    assert _fmt_value(3020.8333333333335) == "3,020.83"
+    assert _fmt_value(0.5) == "0.5"
+    assert _fmt_value(1234.0) == "1,234"
+    assert _fmt_value(310000) == "310,000"
+    assert _fmt_value("n/a") == "n/a"
+
+
+def test_html_inlines_kit(settings, ledger):
+    add_idea(settings, 1, "educacion", "es", "Idea", 77.2)
+    html = render_report(settings, ledger, NOW)[1].read_text(encoding="utf-8")
+    assert "data:font/woff2;base64," in html
+    assert 'class="dk-plate"' in html
+    assert "fonts/instrument-sans-latin.woff2" not in html
+    assert "fonts.googleapis" not in html
+
+
+def test_html_shows_score_meters(settings, ledger):
+    add_idea(settings, 1, "educacion", "es", "Idea", 77.2)
+    html = render_report(settings, ledger, NOW)[1].read_text(encoding="utf-8")
+    assert 'style="--v:0.50"' in html  # velocity component as a meter
+    assert 'style="--v:0.772"' in html  # score / 100 as the main bar
+    assert "<details" in html

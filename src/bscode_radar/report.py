@@ -1,8 +1,11 @@
 """Weekly report: top ideas per content line plus budgets and data freshness (MD + HTML)."""
 
+import base64
 import json
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
+from functools import cache
+from importlib.resources import files
 from pathlib import Path
 
 import duckdb
@@ -34,6 +37,7 @@ class IdeaView:
     components: list[tuple[str, float]]
     links: list[str]
     metrics: list[str]
+    metric_pairs: list[tuple[str, str]]
 
 
 def _env(autoescape: bool) -> Environment:
@@ -66,7 +70,21 @@ def _to_date(value) -> date | None:
 def _fmt_value(value) -> str:
     if isinstance(value, float) and value.is_integer():
         value = int(value)
-    return f"{value:,}" if isinstance(value, int | float) else str(value)
+    if isinstance(value, float):
+        return f"{value:,.2f}".rstrip("0").rstrip(".")
+    return f"{value:,}" if isinstance(value, int) else str(value)
+
+
+_FONT_REF = 'url("fonts/instrument-sans-latin.woff2")'
+
+
+@cache
+def _kit_css() -> str:
+    """Shared demo-kit CSS with its font inlined, so the report stays one self-contained file."""
+    kit = files("bscode_radar") / "templates" / "kit"
+    font = base64.b64encode((kit / "fonts" / "instrument-sans-latin.woff2").read_bytes()).decode()
+    css = (kit / "demo-kit.css").read_text(encoding="utf-8")
+    return css.replace(_FONT_REF, f"url(data:font/woff2;base64,{font})")
 
 
 def _view(row) -> IdeaView:
@@ -77,6 +95,7 @@ def _view(row) -> IdeaView:
     components: list[tuple[str, float]] = []
     links: list[str] = []
     metrics: list[str] = []
+    metric_pairs: list[tuple[str, str]] = []
     for el in evidence:
         kind = el.get("type")
         if kind == "score":
@@ -86,6 +105,7 @@ def _view(row) -> IdeaView:
             links.append(el["url"])
         elif kind == "metric":
             metrics.append(f"{el.get('name')}: {_fmt_value(el.get('value'))}")
+            metric_pairs.append((str(el.get("name")), _fmt_value(el.get("value"))))
     return IdeaView(
         title=row["title_hint"] or "",
         language=(row["language"] or "").upper(),
@@ -95,6 +115,7 @@ def _view(row) -> IdeaView:
         components=components,
         links=links,
         metrics=metrics,
+        metric_pairs=metric_pairs,
     )
 
 
@@ -164,6 +185,7 @@ def render_report(
         "last_data": last_data,
         "silent_sources": silent,
         "demo_banner": demo_banner,
+        "kit_css": _kit_css(),
     }
     settings.reports_dir.mkdir(parents=True, exist_ok=True)
     md_path = settings.reports_dir / f"{week}.md"
