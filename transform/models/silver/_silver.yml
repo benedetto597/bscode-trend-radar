@@ -377,6 +377,39 @@ unit_tests:
         - {topic_key: "repo:c/lo1", content_line: repos, n_items: 1}
         - {topic_key: "repo:d/lo2", content_line: repos, n_items: 1}
 
+  - name: test_topics_need_two_channels
+    description: >
+      One channel repeating its own tags is not a trend: "cartoon" (2 videos, 1 channel) is
+      dropped and "python" (2 channels) stays. Items without a known owner (manual rows)
+      count as one channel each; a repository is always a topic by itself.
+    model: topics
+    given:
+      - input: ref('items')
+        rows:
+          - {item_id: "youtube:a1", source: youtube, platform: youtube, language: es, iso_week: 2026-W48, owner_id: a}
+          - {item_id: "youtube:a2", source: youtube, platform: youtube, language: es, iso_week: 2026-W48, owner_id: a}
+          - {item_id: "youtube:b1", source: youtube, platform: youtube, language: es, iso_week: 2026-W48, owner_id: b}
+          - {item_id: "manual:m1", source: manual, platform: tiktok, language: es, iso_week: 2026-W48, owner_id: null}
+          - {item_id: "manual:m2", source: manual, platform: tiktok, language: es, iso_week: 2026-W48, owner_id: null}
+          - {item_id: "github:o/r", source: github, platform: github, language: es, iso_week: 2026-W48, owner_id: o, stars: 500}
+      - input: ref('item_terms')
+        rows:
+          - {item_id: "youtube:a1", term: cartoon, term_kind: tag}
+          - {item_id: "youtube:a2", term: cartoon, term_kind: tag}
+          - {item_id: "youtube:a1", term: python, term_kind: tag}
+          - {item_id: "youtube:a2", term: python, term_kind: tag}
+          - {item_id: "youtube:b1", term: python, term_kind: tag}
+          - {item_id: "manual:m1", term: python facil, term_kind: tag}
+          - {item_id: "manual:m2", term: python facil, term_kind: tag}
+      - input: ref('line_keywords')
+        rows:
+          - {content_line: educacion, language: es, keyword: python, weight: 0.8}
+    expect:
+      rows:
+        - {topic_key: python, content_line: educacion, n_items: 3, n_channels: 2}
+        - {topic_key: python facil, content_line: educacion, n_items: 2, n_channels: 0}
+        - {topic_key: "repo:o/r", content_line: repos, n_items: 1, n_channels: 1}
+
   - name: test_item_terms_blocklist_word_level
     description: >
       A single-word blocklist entry removes every ngram/tag containing that word
