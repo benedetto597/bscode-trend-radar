@@ -131,7 +131,8 @@ def _export(settings: Settings, now: datetime) -> bool:
         return False
     typer.echo(
         f"export-ideas: {res.inserted} inserted, {res.updated} updated, "
-        f"{res.suppressed} suppressed, {res.locked} locked, {res.removed_stale} removed"
+        f"{res.suppressed} suppressed, {res.repeated} repeated, {res.locked} locked, "
+        f"{res.removed_stale} removed"
     )
     return True
 

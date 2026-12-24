@@ -27,6 +27,7 @@ CANDIDATES_TABLE = "gold.idea_candidates"
 EVIDENCE_TABLE = "gold.idea_evidence"
 _COMPONENTS = ("velocity", "outlier", "fit", "competition", "freshness")
 _LOCKED_STATUSES = ("selected", "used", "discarded")
+SAME_VIDEOS = 0.5  # Jaccard of the evidence URLs from which two topics are the same idea
 
 
 @dataclass
@@ -34,6 +35,7 @@ class ExportResult:
     inserted: int = 0
     updated: int = 0
     suppressed: int = 0
+    repeated: int = 0
     locked: int = 0
     removed_stale: int = 0
 
@@ -112,6 +114,15 @@ def _is_suppressed(conn: sqlite3.Connection, c: dict, prev_weeks: list[str]) -> 
     return row is not None
 
 
+def _is_locked(conn: sqlite3.Connection, iid: str) -> bool:
+    row = conn.execute("SELECT status FROM ideas WHERE id = ?", [iid]).fetchone()
+    return row is not None and row["status"] in _LOCKED_STATUSES
+
+
+def _same_videos(a: set[str], b: set[str]) -> bool:
+    return bool(a and b) and len(a & b) / len(a | b) >= SAME_VIDEOS
+
+
 def _upsert(conn: sqlite3.Connection, c: dict, evid_rows: list[dict], iid: str, created_at: str):
     """Insert a new idea or refresh a `new` one. Returns 'inserted'/'updated'/'locked'."""
     existing = conn.execute("SELECT status FROM ideas WHERE id = ?", [iid]).fetchone()
@@ -176,13 +187,24 @@ def export_ideas(
                 buckets.setdefault((c["content_line"], c["language"]), []).append(c)
 
         kept_ids: set[str] = set()
-        for bucket in buckets.values():
-            bucket.sort(key=lambda c: (-c["score"], c["topic_key"]))
-            for c in bucket[:per_bucket]:
-                iid = idea_id(c["content_line"], c["language"], c["topic_key"], week)
-                kept_ids.add(iid)
-                key = (c["content_line"], c["language"], c["topic_key"])
-                outcome = _upsert(conn, c, evid_by_key.get(key, []), iid, created_at)
+        for (line, language), bucket in buckets.items():
+            for c in bucket:
+                c["id"] = idea_id(line, language, c["topic_key"], week)
+                c["locked"] = _is_locked(conn, c["id"])
+            # ideas already in use go first, so that their twins are the ones left out
+            bucket.sort(key=lambda c: (not c["locked"], -c["score"], c["topic_key"]))
+            taken: list[set[str]] = []
+            for c in bucket:
+                if len(taken) == per_bucket:
+                    break
+                evidence = evid_by_key.get((line, language, c["topic_key"]), [])
+                urls = {e["url"] for e in evidence}
+                if not c["locked"] and any(_same_videos(urls, t) for t in taken):
+                    result.repeated += 1
+                    continue
+                taken.append(urls)
+                kept_ids.add(c["id"])
+                outcome = _upsert(conn, c, evidence, c["id"], created_at)
                 setattr(result, outcome, getattr(result, outcome) + 1)
 
         for row in conn.execute("SELECT id, created_at FROM ideas WHERE status = 'new'").fetchall():

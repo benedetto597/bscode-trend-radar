@@ -39,16 +39,17 @@ item_lines as (
 ),
 
 term_items as (
-    select terms.term, items.language, items.iso_week, items.item_id
+    select terms.term, items.language, items.iso_week, items.item_id, items.owner_id
     from terms
     inner join items on items.item_id = terms.item_id
 ),
 
+-- One channel repeating its own tags is not a trend; an unknown owner counts as one channel.
 term_candidates as (
     select term as topic_key, language, iso_week
     from term_items
     group by term, language, iso_week
-    having count(*) >= 2
+    having count(distinct coalesce(owner_id, item_id)) >= 2
 ),
 
 -- A candidate whose items are >= 80% covered by a longer candidate containing it.

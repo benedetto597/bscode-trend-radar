@@ -109,6 +109,7 @@ def test_github_star_velocity(built):
 
 
 def test_topics_on_fixtures(built):
+    """ "self hosted" is not a topic: both repositories belong to the same owner."""
     rows = _query(
         built,
         """
@@ -120,7 +121,6 @@ def test_topics_on_fixtures(built):
         ("lyric video", "lyrics", "en", "2026-W48", 2, 2, ["youtube"]),
         ("repo:acme-demo/alpha-box", "repos", "en", "2026-W48", 1, 1, ["github"]),
         ("repo:acme-demo/beta-tool", "repos", "en", "2026-W48", 1, 1, ["github"]),
-        ("self hosted", "repos", "en", "2026-W48", 2, 1, ["github"]),
         ("red neuronal", "educacion", "es", "2026-W48", 2, 2, ["youtube"]),
     ]
     fits = _query(built, "select min(fit), max(fit) from silver.topics")[0]
@@ -289,7 +289,6 @@ def test_gold_on_fixtures(built):
             "github",
             ["beta", "tool", "notion alternative", "self hosted"],
         ),
-        ("self hosted", "repos", "en", "github", ["self", "hosted", "notion alternative"]),
         (
             "red neuronal",
             "educacion",

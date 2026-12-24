@@ -192,6 +192,81 @@ def test_build_evidence_keeps_url_but_skips_null_metrics():
     assert out[1]["name"] == "views"
 
 
+def _videos(topic: str, *urls: str, line: str = "educacion", lang: str = "es") -> list[tuple]:
+    obs = datetime(2026, 11, 25, 8, 30)
+    return [
+        (topic, line, lang, WEEK, rank, "youtube", url, "views", 100.0, obs)
+        for rank, url in enumerate(urls, 1)
+    ]
+
+
+def _titles(db: Path) -> set[str]:
+    return {r["title_hint"] for r in ideas(db) if r["status"] == "new"}
+
+
+def test_topics_from_the_same_videos_become_one_idea(tmp_path):
+    """Two videos with the same tags must not fill the list with one idea per tag."""
+    tags = [f"tag {c}" for c in "abcdefghijkl"]
+    cands = [("educacion", "es", t, WEEK, "youtube", 79.6) for t in tags]
+    cands += [
+        ("educacion", "es", "red neuronal", WEEK, "youtube", 60.0),
+        ("educacion", "en", "tag a", WEEK, "youtube", 79.6),
+    ]
+    evidence = [row for t in tags for row in _videos(t, "https://y/1", "https://y/2")]
+    evidence += _videos("red neuronal", "https://y/2", "https://y/3", "https://y/4")
+    evidence += _videos("tag a", "https://y/1", "https://y/2", lang="en")
+    wh = make_warehouse(tmp_path / "wh.duckdb", cands, evidence)
+    res = export_ideas(wh, tmp_path / "c.db", NOW)
+    # sharing one of four videos is another idea; every line and language has its own list
+    assert _titles(tmp_path / "c.db") == {
+        title_hint("educacion", "es", "tag a"),
+        title_hint("educacion", "es", "red neuronal"),
+        title_hint("educacion", "en", "tag a"),
+    }
+    assert (res.inserted, res.repeated) == (3, 11)
+
+
+def test_the_best_topic_of_the_same_videos_stays(tmp_path):
+    wh = make_warehouse(
+        tmp_path / "wh.duckdb",
+        [
+            ("educacion", "es", "a", WEEK, "youtube", 50.0),
+            ("educacion", "es", "b", WEEK, "youtube", 70.0),
+        ],
+        _videos("a", "https://y/1", "https://y/2") + _videos("b", "https://y/1"),
+    )
+    export_ideas(wh, tmp_path / "c.db", NOW)
+    assert _titles(tmp_path / "c.db") == {title_hint("educacion", "es", "b")}
+
+
+def test_an_idea_already_chosen_keeps_its_twins_out(tmp_path):
+    """Exporting the same week again must not bring back a twin of the idea in use."""
+    cands = [("educacion", "es", t, WEEK, "youtube", 70.0) for t in ("a", "b")]
+    evidence = _videos("a", "https://y/1") + _videos("b", "https://y/1")
+    wh = make_warehouse(tmp_path / "wh.duckdb", cands, evidence)
+    db = tmp_path / "c.db"
+    export_ideas(wh, db, NOW)
+    conn = connect_contract(db)
+    conn.execute("UPDATE ideas SET status = 'selected'")
+    conn.commit()
+    conn.close()
+
+    (tmp_path / "wh.duckdb").unlink()
+    cands = [(*c[:5], 90.0 if c[2] == "b" else 70.0) for c in cands]  # the twin scores more now
+    make_warehouse(tmp_path / "wh.duckdb", cands, evidence)
+    res = export_ideas(wh, db, NOW + timedelta(hours=1))
+    assert [(r["title_hint"], r["status"]) for r in ideas(db)] == [
+        (title_hint("educacion", "es", "a"), "selected")
+    ]
+    assert (res.locked, res.repeated) == (1, 1)
+
+
+def test_topics_without_known_videos_are_never_twins(tmp_path):
+    cands = [("educacion", "es", t, WEEK, "youtube", 70.0) for t in ("a", "b")]
+    res = export_ideas(make_warehouse(tmp_path / "wh.duckdb", cands), tmp_path / "c.db", NOW)
+    assert (res.inserted, res.repeated) == (2, 0)
+
+
 def test_error_rolls_back(tmp_path):
     wh = make_warehouse(
         tmp_path / "wh.duckdb",
