@@ -95,8 +95,11 @@ models:
 
       Item line: the line of the heaviest `line_keywords` keyword (same language) contained,
       as whole words, in any of the item's terms; ties go to the alphabetically first line.
-      Candidates: any term (tag or ngram) found in at least 2 items of the same language and
-      week, plus `repo:<full_name>` for every GitHub item (support 1, line `repos`).
+      Candidates: any term (tag or ngram) found in items of at least 2 different channels of
+      the same language and week, plus `repo:<full_name>` for every GitHub item (support 1,
+      line `repos`). One channel repeating its own tags is not a trend: two videos with the
+      same 27 tags once made 34 topics with one score. Items without a known owner count as
+      one channel each.
       A candidate is dropped (collapsed) when a longer candidate of the same language and
       week contains it as whole words and covers at least 80% of its items.
       `content_line` is the majority line of the topic's items (items without a line do not
@@ -534,14 +537,14 @@ unit_tests:
           - {item_id: i4, platform: youtube, language: es, iso_week: 2026-W48, owner_id: c1}
           - {item_id: i5, platform: youtube, language: es, iso_week: 2026-W48, owner_id: c2}
           - {item_id: j1, platform: youtube, language: es, iso_week: 2026-W48, owner_id: c1}
-          - {item_id: j2, platform: youtube, language: es, iso_week: 2026-W48, owner_id: c1}
-          - {item_id: j3, platform: youtube, language: es, iso_week: 2026-W48, owner_id: c1}
-          - {item_id: j4, platform: youtube, language: es, iso_week: 2026-W48, owner_id: c1}
-          - {item_id: j5, platform: youtube, language: es, iso_week: 2026-W48, owner_id: c1}
-          - {item_id: k1, platform: youtube, language: es, iso_week: 2026-W48, owner_id: c2}
+          - {item_id: j2, platform: youtube, language: es, iso_week: 2026-W48, owner_id: c2}
+          - {item_id: j3, platform: youtube, language: es, iso_week: 2026-W48, owner_id: c3}
+          - {item_id: j4, platform: youtube, language: es, iso_week: 2026-W48, owner_id: c4}
+          - {item_id: j5, platform: youtube, language: es, iso_week: 2026-W48, owner_id: c5}
+          - {item_id: k1, platform: youtube, language: es, iso_week: 2026-W48, owner_id: c1}
           - {item_id: k2, platform: youtube, language: es, iso_week: 2026-W48, owner_id: c2}
-          - {item_id: k3, platform: youtube, language: es, iso_week: 2026-W48, owner_id: c2}
-          - {item_id: k4, platform: youtube, language: es, iso_week: 2026-W48, owner_id: c2}
+          - {item_id: k3, platform: youtube, language: es, iso_week: 2026-W48, owner_id: c3}
+          - {item_id: k4, platform: youtube, language: es, iso_week: 2026-W48, owner_id: c4}
       - input: ref('item_terms')
         rows:
           - {item_id: i1, term: web regalo, term_kind: ngram}

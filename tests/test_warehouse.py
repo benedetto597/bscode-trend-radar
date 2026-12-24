@@ -289,7 +289,6 @@ def test_gold_on_fixtures(built):
             "github",
             ["beta", "tool", "notion alternative", "self hosted"],
         ),
-        ("self hosted", "repos", "en", "github", ["self", "hosted", "notion alternative"]),
         (
             "red neuronal",
             "educacion",

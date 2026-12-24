@@ -55,7 +55,9 @@ def calls(monkeypatch, tmp_path):
         "export_ideas",
         lambda wh, db, now, **kw: (
             log.append("export")
-            or SimpleNamespace(inserted=4, updated=1, suppressed=2, locked=0, removed_stale=0)
+            or SimpleNamespace(
+                inserted=4, updated=1, suppressed=2, repeated=0, locked=0, removed_stale=0
+            )
         ),
     )
     monkeypatch.setattr(
