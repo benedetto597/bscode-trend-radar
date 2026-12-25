@@ -1,6 +1,6 @@
 # Checkpoint — bscode-trend-radar (phases 1–2)
 
-Updated: 2026-11-30 · Branch: `main` (published) · HEAD 5f998bb · CI green.
+Updated: 2026-12-25 · `main` = `6d27d40` (published, CI green). Audit work sits in local branches `worktree-auditoria-radar` and `gemini/T-0215`, not merged, not pushed.
 
 Plan: `docs/superpowers/plans/2026-11-24-bscode-trend-radar-phase1-2.md` (14 tasks), executed subagent-driven.
 Spec: `docs/superpowers/specs/2026-11-23-bscode-trend-radar-design.md`.
@@ -28,11 +28,23 @@ Detailed ledger (local, git-ignored): `.superpowers/sdd/2026-11-24-bscode-trend-
 Test suite at 4e61a6a: `pytest -q` 223 passed; ruff clean.
 
 ## Pending — exact next step
-1. Done 2026-11-30: YouTube key verified (1-unit call) + one YouTube ingest (65 files, 3040 units); mostPopular category 27 removed (404 in all regions); educacion fixes: tag_blocklist seed (word-level), GitHub min 50 stars outside `repos` (0f164d4, 5f998bb, CI green).
-2. W48 triage done by Edgar (2026-11-30, before the 02:00 studio batch): 13 discarded; 4 KEEP + 9 REVIEW left `new`.
-3. Done 2026-12-11: VN/CapCut/short-form spam words (vncode, avn, trending, reels, shorts, foryou, satisfying, …) added to `transform/seeds/tag_blocklist.csv`.
-   Done 2026-12-24 (merged to local `main`, not pushed): a topic needs two channels and topics backed by the same videos export one idea; `ytshorts` and `shortsfeed` blocklisted. On a copy of the real data the 34 topics of one channel (W51, educacion/es) are gone.
-4. Next: after the 2026-12-06 vidIQ batch, re-check lyrics/productos; hardening done 2026-12-11 (manifest field validation → `bad_entry:<key>`, run lock `RADAR_DATA_DIR/radar.lock` with 3 h stale takeover, dbt target/logs under `RADAR_DATA_DIR/dbt/`); still open: GitHub bronze retention; phases 3–5 plans.
+1. With Edgar's OK: in `worktree-auditoria-radar`, `git merge --squash gemini/T-0215`, `ruff format tests/test_results.py`, full suite, commit; then merge into `main` and push. Before Sunday 2026-12-27 so that vidIQ batch uses the rotation fix. Then drop `gemini/T-0214` and `gemini/T-0215`.
+2. First expiry on real data (needs his OK): `radar expire` shows the count, `radar expire --apply` expires and turns the daily expiry on. `new` ideas past 30 days: 0 on 12-25, 8 on 12-30, 45 on 01-06, all 181 by 01-26 if nobody touches them.
+3. Idea triage: a shortlist and a suggested discard group were handed to Edgar (kept outside the repo).
+
+## Done 2026-12-25 (audit)
+- GitHub warnings name the failing repo or query. The recurring 404s were `NinjaStation/phonebox-pro` and `flint63-code/gitdesk-windows` (both gone from GitHub); none since 12-17.
+- `.wrangler/` ignored.
+- vidIQ rotation: with a weekly run and `ttl_days: 7` the first value won every time (5 of 6 queries identical on 11-29, 12-06 and 12-20), so lyrics and gift queries were never asked. Now never-used values go first, then the oldest.
+- Lyrics/productos re-check on the 3 saved batches: no vidIQ item matches their keywords, so both lines still rest on YouTube (plus GitHub noise). Re-measure a month after the rotation fix.
+- In `gemini/T-0215`: reversible 30-day expiry (`radar expire`, off until `--apply`) and a bounded adjustment (±5 points) by (content line, source platform) from published radar Shorts, read-only from `studio.db`. Sample on 12-25: 8 Shorts, all `educacion`; tiktok +0.57, multi -0.51. Studio already adds its own bonus per theme.
+- Combined snapshot: 279 tests passed, ruff clean.
+- GitHub bronze retention: not needed now (56 MB, 2,893 files).
+
+## Open decisions / actions for Edgar
+- Ideas pile up mainly because the radar exports up to 80 a week over four lines while Studio only picks `educacion` on its own. Lower `per_bucket` (10) for the other lines?
+- Optional: review `config/seeds.yaml` and `transform/seeds/line_keywords.csv`.
+- Phases 3–5 have no plan yet.
 
 ## Rulings already taken (see the ledger for the rest)
 - vidIQ raw outputs + manifest go to `RADAR_DATA_DIR/vidiq_inbox/<date>/`, and `ingest_vidiq` wraps them into bronze envelopes.
