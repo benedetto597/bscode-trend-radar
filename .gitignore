@@ -11,3 +11,4 @@ transform/dbt_packages/
 *.db
 .superpowers/
 site/
+.wrangler/

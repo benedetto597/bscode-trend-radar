@@ -149,6 +149,18 @@ def test_failed_repo_is_skipped_and_run_continues(settings, client):
 
 
 @respx.mock
+def test_failure_warning_names_the_target(settings, client, caplog):
+    respx.get(f"{BASE}/search/repositories").respond(200, json=fixture("search"))
+    respx.get(f"{BASE}/repos/acme-demo/alpha-box").respond(404, json={})
+    respx.get(f"{BASE}/repos/acme-demo/beta-tool").respond(200, json=fixture("repo"))
+    with caplog.at_level("WARNING"):
+        ingest_github(settings, client, SEEDS, NOW)
+    assert "status=404" in caplog.text
+    assert "target=acme-demo/alpha-box" in caplog.text
+    assert TOKEN not in caplog.text
+
+
+@respx.mock
 def test_no_token_sends_no_auth_header(settings, http):
     anon = GitHubClient(None, http)
     search = respx.get(f"{BASE}/search/repositories").respond(200, json=fixture("search"))

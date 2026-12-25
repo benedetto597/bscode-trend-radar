@@ -86,7 +86,14 @@ class _Ingest:
         try:
             payload = self.client.get(path, call_params)
         except GitHubAPIError as exc:
-            log.warning("github %s failed: status=%s reason=%s", endpoint, exc.status, exc.reason)
+            target = envelope_params.get("full_name") or envelope_params.get("q")  # public names
+            log.warning(
+                "github %s failed: status=%s reason=%s target=%s",
+                endpoint,
+                exc.status,
+                exc.reason,
+                target,
+            )
             return None
         write_bronze(self.settings.bronze_dir, SOURCE, endpoint, envelope_params, payload, self.now)
         self.result.files_written += 1
