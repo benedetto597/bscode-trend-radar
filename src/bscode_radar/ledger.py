@@ -117,6 +117,11 @@ class Ledger:
         )
         return int(rows[0][0])
 
+    def vidiq_last_call(self, call_key: str) -> str | None:
+        """When this exact call was last booked (sortable UTC string), or None if never."""
+        rows = self._run("SELECT MAX(at) FROM vidiq_usage WHERE call_key = ?", (call_key,))
+        return rows[0][0]
+
     def vidiq_used_since(self, since: datetime) -> bool:
         rows = self._run("SELECT 1 FROM vidiq_usage WHERE at >= ? LIMIT 1", (_iso(since),))
         return bool(rows)

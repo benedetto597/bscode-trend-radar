@@ -76,11 +76,23 @@ def test_no_repeat_within_ttl(settings, ledger):
 
 
 def test_ttl_expired_allows_repeat(settings, ledger):
-    e = entry()
+    e = entry(values=("a",))
     first = call_key(e.tool, {"limit": 20, "keyword": "a"})
     ledger.record_vidiq(first, e.tool, 5, None, None, NOW - timedelta(days=8))
     (call,) = plan(settings, ledger, [e])
     assert call.args["keyword"] == "a"
+
+
+def test_weekly_rotation_reaches_every_value(settings, ledger):
+    """With a ttl of one week, the first value must not come back before the others ran."""
+    mix = [entry()]
+    picked = []
+    for week in range(5):
+        now = NOW + timedelta(weeks=week, minutes=week)  # past the ttl of the previous call
+        (call,) = plan(settings, ledger, mix, now)
+        picked.append(call.args["keyword"])
+        ledger.record_vidiq(call.key, call.tool, 5, None, None, now)
+    assert picked == ["a", "b", "c", "a", "b"]
 
 
 def test_exhausted_entry_skipped(settings, ledger):

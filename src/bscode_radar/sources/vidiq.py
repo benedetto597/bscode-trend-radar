@@ -98,7 +98,12 @@ def plan_week(
         if budget < entry.cost:
             break
         since = now - timedelta(days=entry.ttl_days)
-        for args in entry.candidates():
+        # Never-called values first (list order), then the one used longest ago: with a weekly
+        # run and a one-week ttl, list order alone would pick the first value forever.
+        for args in sorted(
+            entry.candidates(),
+            key=lambda a: ledger.vidiq_last_call(call_key(entry.tool, a)) or "",
+        ):
             key = call_key(entry.tool, args)
             if ledger.vidiq_called_since(key, since) or any(c.key == key for c in calls):
                 continue
