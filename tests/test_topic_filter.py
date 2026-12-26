@@ -2,6 +2,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import duckdb
+import pytest
 
 from bscode_radar.contract import connect_contract
 from bscode_radar.expiry import expire_ideas
@@ -216,3 +217,52 @@ def test_default_filters_include_the_stopwords():
     assert "the" in filters.song_words
     assert "lyrics" in filters.song_words
     assert "noticias" in filters.blocked["all"]
+
+
+def test_lines_studio_does_not_pick_on_its_own_export_fewer_ideas(tmp_path):
+    names = ["alpha", "bravo", "cobalt", "delta", "ember", "falcon", "garnet", "harbor"]
+    cands = [
+        (line, "en", name, 50.0 + i)
+        for line in ("educacion", "lyrics", "productos")
+        for i, name in enumerate(names)
+    ] + [("repos", "en", f"repo:owner/tool{i}", 50.0 + i) for i in range(8)]
+    export(tmp_path, cands)
+    conn = connect_contract(tmp_path / "c.db")
+    try:
+        rows = conn.execute(
+            "SELECT content_line, language, COUNT(*) AS n FROM ideas GROUP BY 1, 2"
+        ).fetchall()
+    finally:
+        conn.close()
+    assert {(r["content_line"], r["language"]): r["n"] for r in rows} == {
+        ("educacion", "en"): 8,
+        ("lyrics", "en"): 5,
+        ("productos", "en"): 5,
+        ("repos", "en"): 5,
+        ("repos", "es"): 5,
+    }
+
+
+def test_a_lower_cap_never_deletes_ideas_of_the_week_already_open(tmp_path):
+    cands = [("productos", "en", f"topic {i}", 50.0 + i) for i in range(8)]
+    export(tmp_path, cands, filters=False)
+    res = export(tmp_path, cands, now=NOW + timedelta(hours=1))
+    assert res.removed_stale == 0
+    assert len(titles(tmp_path, "new")) == 8
+
+
+def test_per_bucket_must_be_a_number_per_known_line(tmp_path):
+    path = tmp_path / "filters.yaml"
+    for bad in ("{games: 3}", "{lyrics: many}", "{lyrics: -1}", "[5]"):
+        path.write_text(f"blocked_topics: {{}}\nsong_words: []\nper_bucket: {bad}\n", "utf-8")
+        with pytest.raises(ValueError, match=r"^per_bucket"):
+            load_filters(path)
+
+
+def test_a_lower_cap_never_pushes_out_an_exported_idea_for_a_better_new_one(tmp_path):
+    old = [("productos", "en", f"old {i}", 10.0 + i) for i in range(8)]
+    export(tmp_path, old, filters=False)
+    better = [("productos", "en", f"new {i}", 90.0 + i) for i in range(3)]
+    res = export(tmp_path, [*old, *better], now=NOW + timedelta(hours=1))
+    assert (res.removed_stale, res.inserted) == (0, 0)
+    assert len(titles(tmp_path, "new")) == 8

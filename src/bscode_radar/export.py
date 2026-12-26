@@ -310,9 +310,14 @@ def export_ideas(
                     }
             # ideas already in use go first, so that their twins are the ones left out; new
             # mirrored repos go last, so they only fill room and never push out an exported idea
+            line_cap = per_bucket
+            if filters is not None:
+                line_cap = min(per_bucket, filters.per_bucket.get(line, per_bucket))
+            capped = line_cap < per_bucket
             bucket.sort(
                 key=lambda c: (
                     not c["locked"],
+                    capped and c["id"] not in existing_ids,
                     c.get("mirrored", False) and c["id"] not in existing_ids,
                     -c["score"],
                     c["topic_key"],
@@ -323,6 +328,9 @@ def export_ideas(
             for c in bucket:
                 if len(taken) == per_bucket:
                     break
+                # a lower cap only limits new ideas: exported ones are never deleted by it
+                if len(taken) >= line_cap and c["id"] not in existing_ids:
+                    continue
                 evidence = evid_by_key.get((line, language, c["topic_key"]), [])
                 urls = {e["url"] for e in evidence}
                 idea = (normalize_topic(c["topic_key"]), urls)

@@ -1,6 +1,13 @@
 # Weak topics that never become a new idea. Ideas already exported are not touched.
 # Edgar reviews and edits these.
 
+# Ideas per week for each content line and language (10 where not listed). Lower for the lines
+# Studio does not pick on its own. A lower number only limits new ideas; exported ones stay.
+per_bucket:
+  lyrics: 5
+  productos: 5
+  repos: 5
+
 # Exact topics, compared without case or accents. `all` applies to every content line.
 blocked_topics:
   all:

@@ -5,7 +5,7 @@ from __future__ import annotations
 import csv
 import unicodedata
 from collections.abc import Set as AbstractSet
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import yaml
@@ -13,7 +13,8 @@ import yaml
 from bscode_radar.settings import REPO_ROOT
 
 _FILTER_KEYS = ("blocked_topics", "song_words")
-_BLOCKED_KEYS = frozenset({"all", "educacion", "lyrics", "productos", "repos"})
+_LINES = frozenset({"educacion", "lyrics", "productos", "repos"})
+_BLOCKED_KEYS = _LINES | {"all"}
 _STOPWORDS_PATH = REPO_ROOT / "transform" / "seeds" / "stopwords.csv"
 
 
@@ -21,6 +22,7 @@ _STOPWORDS_PATH = REPO_ROOT / "transform" / "seeds" / "stopwords.csv"
 class Filters:
     blocked: dict[str, frozenset[str]]
     song_words: frozenset[str]
+    per_bucket: dict[str, int] = field(default_factory=dict)
 
 
 def normalize(text: str) -> str:
@@ -44,8 +46,14 @@ def load_filters(path: Path = Path("config/filters.yaml")) -> Filters:
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
     except yaml.YAMLError as exc:
         raise ValueError(f"invalid YAML in {path}: {exc}") from exc
-    if not isinstance(data, dict) or set(data) != set(_FILTER_KEYS):
+    if not isinstance(data, dict) or set(data) - {"per_bucket"} != set(_FILTER_KEYS):
         raise ValueError(f"filters in {path} must have exactly the keys {_FILTER_KEYS}")
+
+    caps = data.get("per_bucket", {})
+    if not isinstance(caps, dict) or not all(
+        line in _LINES and type(n) is int and n >= 0 for line, n in caps.items()
+    ):
+        raise ValueError(f"per_bucket in {path} must map content lines to numbers from 0 up")
 
     raw_blocked = data["blocked_topics"]
     if not isinstance(raw_blocked, dict):
@@ -73,7 +81,7 @@ def load_filters(path: Path = Path("config/filters.yaml")) -> Filters:
             if word := normalize(row.get("word") or ""):
                 song_words.add(word)
 
-    return Filters(blocked=blocked, song_words=frozenset(song_words))
+    return Filters(blocked=blocked, song_words=frozenset(song_words), per_bucket=caps)
 
 
 def is_weak(content_line: str, topic_key: str, filters: Filters) -> bool:
