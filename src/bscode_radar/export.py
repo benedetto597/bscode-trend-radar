@@ -203,6 +203,21 @@ def _load_live_ideas(
     return live
 
 
+def _mirror_repos(cands: list[dict], evid_by_key: dict[tuple, list[dict]]) -> list[dict]:
+    """Repositories are rarely detected as Spanish: offer the English ones in Spanish too."""
+    have = {(c["content_line"], c["language"], c["topic_key"]) for c in cands}
+    copies = []
+    for c in cands:
+        line, language, topic = c["content_line"], c["language"], c["topic_key"]
+        if (line, language) != ("repos", "en") or not topic.startswith("repo:"):
+            continue
+        if (line, "es", topic) in have:
+            continue
+        copies.append({**c, "language": "es", "mirrored": True})
+        evid_by_key[(line, "es", topic)] = evid_by_key.get((line, language, topic), [])
+    return copies
+
+
 def _upsert(conn: sqlite3.Connection, c: dict, evid_rows: list[dict], iid: str, created_at: str):
     """Insert a new idea or refresh a `new` one. Returns 'inserted'/'updated'/'locked'."""
     existing = conn.execute("SELECT status FROM ideas WHERE id = ?", [iid]).fetchone()
@@ -270,6 +285,7 @@ def export_ideas(
         if filters is not None:
             existing_ids = {row[0] for row in conn.execute("SELECT id FROM ideas").fetchall()}
             live_by_bucket = _load_live_ideas(conn, {week, *prev_weeks}, expired)
+            cands = cands + _mirror_repos(cands, evid_by_key)
 
         buckets: dict[tuple[str, str], list[dict]] = {}
         for c in cands:
@@ -292,8 +308,16 @@ def export_ideas(
                         "points": pts,
                         "shorts": adjustments.shorts,
                     }
-            # ideas already in use go first, so that their twins are the ones left out
-            bucket.sort(key=lambda c: (not c["locked"], -c["score"], c["topic_key"]))
+            # ideas already in use go first, so that their twins are the ones left out; new
+            # mirrored repos go last, so they only fill room and never push out an exported idea
+            bucket.sort(
+                key=lambda c: (
+                    not c["locked"],
+                    c.get("mirrored", False) and c["id"] not in existing_ids,
+                    -c["score"],
+                    c["topic_key"],
+                )
+            )
             taken: list[tuple[str, set[str]]] = []
             live = live_by_bucket.get((line, language), [])
             for c in bucket:

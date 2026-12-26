@@ -73,9 +73,26 @@ def test_repos_line_only_takes_repositories(tmp_path):
     )
     assert titles(tmp_path) == {
         hint("repos", "en", "repo:owner/tool"),
+        hint("repos", "es", "repo:owner/tool"),
         hint("educacion", "en", "red black tree"),
     }
-    assert (res.inserted, res.filtered) == (2, 1)
+    assert (res.inserted, res.filtered) == (3, 1)
+
+
+def test_a_spanish_repository_is_not_doubled(tmp_path):
+    cands = [("repos", "en", "repo:owner/tool", 90.0), ("repos", "es", "repo:owner/tool", 50.0)]
+    assert export(tmp_path, cands).inserted == 2
+
+
+def test_mirrored_repositories_never_push_out_ideas_already_exported(tmp_path):
+    old = [("repos", "es", f"topic {i}", 10.0) for i in range(10)]
+    export(tmp_path, old, filters=False)
+    before = titles(tmp_path, "new")
+    new = ("repos", "en", "repo:owner/tool", 99.0)
+    res = export(tmp_path, [*old, new], now=NOW + timedelta(hours=1))
+    assert res.removed_stale == 0
+    # the Spanish list is already full: only the English idea is added
+    assert titles(tmp_path, "new") - before == {hint("repos", "en", "repo:owner/tool")}
 
 
 def test_blocked_topics_ignore_case_and_accents(tmp_path):
@@ -161,7 +178,7 @@ def test_a_topic_still_pending_from_last_week_is_not_exported_again(tmp_path):
     cands = [("repos", "en", "repo:owner/tool", 90.0), ("educacion", "es", "compilador", 90.0)]
     export(tmp_path, cands, now=LAST_WEEK)
     res = export(tmp_path, [*cands, ("educacion", "en", "compilador", 90.0)])
-    assert (res.inserted, res.repeated) == (1, 2)
+    assert (res.inserted, res.repeated) == (1, 3)
 
 
 def test_a_lyrics_variant_of_a_pending_idea_is_not_exported(tmp_path):

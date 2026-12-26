@@ -44,7 +44,8 @@ Decided on 2026-12-25:
 
 ## Weak-topic filter (approved 2026-12-25)
 - New ideas only (exported ones are never touched): `repos` must be a repository; `config/filters.yaml` lists generic topics; a lyrics topic must name something, one idea per shared video or significant word; a topic with a live idea (pending, or from the last 8 weeks) is not exported again.
-- Simulated next week on copied data: 62 new ideas instead of 76; `repos/es` 10 to 0 (no repository is detected as Spanish), `productos/es` 6 to 2, the other buckets stay at 10.
+- Simulated next week on copied data: 62 new ideas instead of 76; `productos/es` 6 to 2, the other buckets stay at 10.
+- Repositories are not detected as Spanish, so `repos/es` also offers the `repos/en` repositories with the Spanish title; they only fill free room.
 
 ## Open decisions / actions for Edgar
 - Ideas pile up mainly because the radar exports up to 80 a week over four lines while Studio only picks `educacion` on its own. Lower `per_bucket` (10) for the other lines?

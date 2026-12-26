@@ -295,7 +295,7 @@ Copy [`.env.example`](.env.example) to `.env` (loaded automatically from the rep
 Additional YAML configuration files live in `config/`:
 - [`config/seeds.yaml`](config/seeds.yaml) — YouTube ES/EN discovery queries and GitHub search qualifiers.
 - [`config/scoring.yaml`](config/scoring.yaml) — gold scoring weights and cross-platform bonus.
-- [`config/filters.yaml`](config/filters.yaml) — blocked weak topics and non-identifying lyrics words applied during weekly export.
+- [`config/filters.yaml`](config/filters.yaml) — blocked weak topics and non-identifying lyrics words applied during weekly export. With it, `repos` ideas in Spanish come from the English repositories when there is room.
 - [`config/vidiq_mix.yaml`](config/vidiq_mix.yaml) — rotating weekly vidIQ MCP tool mix and per-call TTLs.
 
 To add human-collected trend rows by hand (e.g., TikTok Creative Center or Google Trends exports), drop CSVs into `<RADAR_DATA_DIR>/manual/` following [`docs/manual-input.md`](docs/manual-input.md).
