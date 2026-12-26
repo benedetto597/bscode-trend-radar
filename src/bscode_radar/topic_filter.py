@@ -81,6 +81,9 @@ def is_weak(content_line: str, topic_key: str, filters: Filters) -> bool:
     if content_line == "repos" and not topic_key.startswith("repo:"):
         return True
     topic = normalize_topic(topic_key)
+    # a lyrics topic made only of filler ("official video", "ay ay ay") names no song or artist
+    if content_line == "lyrics" and not significant_words(topic, filters.song_words):
+        return True
     return topic in filters.blocked.get("all", ()) or topic in filters.blocked.get(content_line, ())
 
 

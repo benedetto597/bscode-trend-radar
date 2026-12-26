@@ -128,8 +128,10 @@ def test_one_lyrics_idea_per_artist_word(tmp_path):
             ("lyrics", "en", "jungkook new song", 80.0),
             ("lyrics", "en", "living tombstone", 70.0),
             # stopwords, short words, numbers and song words do not identify anybody
-            ("lyrics", "en", "the new song 2026", 60.0),
-            ("lyrics", "en", "the r b song 2026", 50.0),
+            ("lyrics", "en", "the new song despacito", 60.0),
+            ("lyrics", "en", "the new song macarena", 50.0),
+            # nothing but filler: names no song or artist at all
+            ("lyrics", "en", "the r b song 2026", 40.0),
         ],
     )
     assert titles(tmp_path) == {
@@ -137,11 +139,11 @@ def test_one_lyrics_idea_per_artist_word(tmp_path):
         for t in (
             "jungkook codekunst",
             "living tombstone",
-            "the new song 2026",
-            "the r b song 2026",
+            "the new song despacito",
+            "the new song macarena",
         )
     }
-    assert res.repeated == 1
+    assert (res.repeated, res.filtered) == (1, 1)
 
 
 def test_other_lines_keep_topics_that_share_a_word(tmp_path):

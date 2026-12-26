@@ -42,9 +42,12 @@ Decided on 2026-12-25:
 - Reversible 30-day expiry (`radar expire`, off until `--apply`) and a bounded adjustment (±5 points) by (content line, source platform) from published radar Shorts, read-only from `studio.db`. Sample on 12-25: 8 Shorts, all `educacion`; tiktok +0.57, multi -0.51. Studio already adds its own bonus per theme.
 - GitHub bronze retention: not needed now (56 MB, 2,893 files).
 
+## Weak-topic filter (approved 2026-12-25)
+- New ideas only (exported ones are never touched): `repos` must be a repository; `config/filters.yaml` lists generic topics; a lyrics topic must name something, one idea per shared video or significant word; a topic with a live idea (pending, or from the last 8 weeks) is not exported again.
+- Simulated next week on copied data: 62 new ideas instead of 76; `repos/es` 10 to 0 (no repository is detected as Spanish), `productos/es` 6 to 2, the other buckets stay at 10.
+
 ## Open decisions / actions for Edgar
 - Ideas pile up mainly because the radar exports up to 80 a week over four lines while Studio only picks `educacion` on its own. Lower `per_bucket` (10) for the other lines?
-- Keep weak topics out of the export (proposed, not implemented): `repos` ideas must be an `owner/name` repo; a stop list of generic topics; one idea per song or artist per line and language.
 - Optional: review `config/seeds.yaml` and `transform/seeds/line_keywords.csv`.
 - Phases 3–5 have no plan yet. Phase 3 needs the Instagram and TikTok BSCode accounts and Meta App Review.
 
