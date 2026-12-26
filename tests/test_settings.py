@@ -125,3 +125,11 @@ def test_default_config_paths_do_not_depend_on_cwd(tmp_path: Path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     assert load_seeds().github
     assert load_mix()
+
+
+def test_printing_the_settings_never_shows_secrets(tmp_path: Path):
+    settings = load_settings(
+        {"BSCODE_DATA_DIR": str(tmp_path), "YOUTUBE_API_KEY": "yt-x1", "GITHUB_TOKEN": "gh-x2"}
+    )
+    assert "yt-x1" not in repr(settings)
+    assert "gh-x2" not in repr(settings)

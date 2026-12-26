@@ -7,7 +7,7 @@ import os
 import shutil
 import subprocess
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from dotenv import dotenv_values
@@ -21,8 +21,8 @@ DEFAULT_BSCODE_DATA_DIR = Path.home() / "Documents" / "Repositorios" / "bscode-d
 class Settings:
     bscode_data_dir: Path
     radar_data_dir: Path
-    youtube_api_key: str | None = None
-    github_token: str | None = None
+    youtube_api_key: str | None = field(default=None, repr=False)
+    github_token: str | None = field(default=None, repr=False)
     youtube_daily_unit_cap: int = 5000
     vidiq_cycle_credit_cap: int = 130
     vidiq_weekly_target: int = 30
