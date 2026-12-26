@@ -1,0 +1,43 @@
+# Weak topics that never become a new idea. Ideas already exported are not touched.
+# Edgar reviews and edits these.
+
+# Exact topics, compared without case or accents. `all` applies to every content line.
+blocked_topics:
+  all:
+    - noticias
+    - tecnologia
+    - fitness
+    - pc
+    - ps5
+    - hdr
+    - colombia
+    - github
+    - open source
+    - songs
+    - lyrics
+    - letra
+    - letra lyrics
+    - lyric video
+    - lyrics video
+    - hits
+    - pop
+
+# Words that never identify a song or an artist (lyrics line). Stopwords, words shorter
+# than three letters and plain numbers are ignored too.
+song_words:
+  - lyrics
+  - lyric
+  - letra
+  - song
+  - songs
+  - music
+  - musica
+  - cancion
+  - new
+  - nuevo
+  - official
+  - video
+  - audio
+  - feat
+  - remix
+  - live
