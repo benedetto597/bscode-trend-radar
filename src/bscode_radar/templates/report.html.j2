@@ -171,6 +171,9 @@ summary { cursor:pointer; color:var(--accent); font-weight:600; width:max-conten
 <p>{{ silent_sources|join(", ") if silent_sources else "ninguna" }}</p>
 </div>
 </div>
+{% if adjustments and adjustments.shorts %}
+<p class="dk-wrap">Ajuste por resultados publicados: {{ adjustments.shorts }} Shorts{% if adjustments.small_sample %} (muestra pequeña){% endif %}, máximo ±5 puntos.</p>
+{% endif %}
 </footer>
 </body>
 </html>

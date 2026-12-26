@@ -39,3 +39,7 @@ Last data per source:
 {% endif %}
 
 Sources with no data this week: {{ silent_sources|join(", ") if silent_sources else "none" }}
+{% if adjustments and adjustments.shorts %}
+
+Ajuste por resultados publicados: {{ adjustments.shorts }} Shorts{% if adjustments.small_sample %} (muestra pequeña){% endif %}, máximo ±5 puntos.
+{% endif %}

@@ -10,10 +10,12 @@ from typing import Annotated
 import httpx
 import typer
 
+from bscode_radar.expiry import expire_ideas, undo_expiry
 from bscode_radar.export import export_ideas
 from bscode_radar.ledger import Ledger
 from bscode_radar.purge import purge
 from bscode_radar.report import render_report
+from bscode_radar.results import MAX_POINTS, load_adjustments
 from bscode_radar.runlock import RunLocked, acquire, release
 from bscode_radar.seeds import load_seeds
 from bscode_radar.settings import Settings, configure_logging, load_settings
@@ -73,6 +75,22 @@ def _purge(settings: Settings, now: datetime) -> bool:
     return True
 
 
+def _expire(settings: Settings, now: datetime) -> bool:
+    enabled = settings.expiry_flag_path.exists()
+    try:
+        res = expire_ideas(settings.contract_db, now, apply=enabled)
+    except Exception as exc:
+        _fail("expire", exc)
+        return False
+    if enabled:
+        typer.echo(f"expire: {res.expired} ideas expired")
+    else:
+        typer.echo(
+            f"expire: off ({res.eligible} ideas would expire; enable with: radar expire --apply)"
+        )
+    return True
+
+
 def _ingest(settings: Settings, source: Source, now: datetime) -> bool:
     """Run the selected connectors; return False if any raised an unhandled error."""
     ok = True
@@ -125,7 +143,8 @@ def _transform(settings: Settings) -> bool:
 
 def _export(settings: Settings, now: datetime) -> bool:
     try:
-        res = export_ideas(settings.warehouse_path, settings.contract_db, now)
+        adj = load_adjustments(settings.studio_db, settings.contract_db, now)
+        res = export_ideas(settings.warehouse_path, settings.contract_db, now, adjustments=adj)
     except Exception as exc:
         _fail("export-ideas", exc)
         return False
@@ -134,6 +153,8 @@ def _export(settings: Settings, now: datetime) -> bool:
         f"{res.suppressed} suppressed, {res.repeated} repeated, {res.locked} locked, "
         f"{res.removed_stale} removed"
     )
+    note = f" (small sample, max ±{int(MAX_POINTS)} points)" if adj.small_sample else ""
+    typer.echo(f"results: {adj.shorts} published Shorts, {len(adj.points)} groups adjusted{note}")
     return True
 
 
@@ -154,7 +175,7 @@ def _exit(ok: bool) -> None:
 
 # Commands that write bronze, the warehouse, the contract DB or the vidIQ inbox.
 LOCKED_COMMANDS = frozenset(
-    {"ingest", "transform", "export-ideas", "report", "purge", "run", "vidiq"}
+    {"ingest", "transform", "export-ideas", "report", "purge", "expire", "run", "vidiq"}
 )
 
 
@@ -207,6 +228,70 @@ def report_cmd(ctx: typer.Context) -> None:
 def purge_cmd(ctx: typer.Context) -> None:
     """Apply the 30-day retention policy."""
     _exit(_purge(ctx.obj, _now()))
+
+
+@app.command("expire")
+def expire_cmd(
+    ctx: typer.Context,
+    apply: Annotated[
+        bool,
+        typer.Option("--apply", help="Expire eligible ideas and enable automatic expiry"),
+    ] = False,
+    undo: Annotated[
+        bool,
+        typer.Option("--undo", help="Restore expired ideas back to new"),
+    ] = False,
+    off: Annotated[
+        bool,
+        typer.Option("--off", help="Disable automatic expiry during radar run"),
+    ] = False,
+    ids: Annotated[
+        list[str] | None,
+        typer.Option("--id", help="Idea ID to restore (repeatable, requires --undo)"),
+    ] = None,
+) -> None:
+    """Dry-run, apply, undo, or disable 30-day expiry of untouched ideas."""
+    if sum((apply, undo, off)) > 1:
+        typer.echo("expire: --apply, --undo, and --off are mutually exclusive")
+        raise typer.Exit(1)
+    if ids and not undo:
+        typer.echo("expire: --id requires --undo")
+        raise typer.Exit(1)
+
+    settings: Settings = ctx.obj
+    if off:
+        try:
+            settings.expiry_flag_path.unlink(missing_ok=True)
+        except Exception as exc:
+            _fail("expire", exc)
+            raise typer.Exit(1) from None
+        typer.echo("expire: automatic expiry off")
+        return
+
+    if undo:
+        try:
+            restored = undo_expiry(settings.contract_db, _now(), ids or None)
+        except Exception as exc:
+            _fail("expire", exc)
+            raise typer.Exit(1) from None
+        typer.echo(f"expire: {restored} ideas restored")
+        return
+
+    try:
+        res = expire_ideas(settings.contract_db, _now(), apply=apply)
+        if apply:
+            settings.expiry_flag_path.parent.mkdir(parents=True, exist_ok=True)
+            settings.expiry_flag_path.touch()
+    except Exception as exc:
+        _fail("expire", exc)
+        raise typer.Exit(1) from None
+
+    if apply:
+        typer.echo(f"expire: {res.expired} ideas expired")
+    else:
+        typer.echo(f"expire: {res.eligible} ideas would expire (dry run)")
+    for (line, language), count in sorted(res.by_bucket.items()):
+        typer.echo(f"  {line}/{language}: {count}")
 
 
 @vidiq_app.command("plan")
@@ -280,10 +365,11 @@ def run(
     ctx: typer.Context,
     weekly: Annotated[bool, typer.Option("--weekly", help="Also export ideas and report")] = False,
 ) -> None:
-    """purge -> ingest -> transform (+ export-ideas and report with --weekly)."""
+    """purge -> expire -> ingest -> transform (+ export-ideas and report with --weekly)."""
     settings: Settings = ctx.obj
     now = _now()
     ok = _purge(settings, now)
+    ok = _expire(settings, now) and ok
     ok = _ingest(settings, Source.all, now) and ok
     if weekly:
         ok = _ingest_vidiq(settings, now) and ok

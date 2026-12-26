@@ -10,6 +10,8 @@ from pathlib import Path
 import duckdb
 
 from bscode_radar.contract import connect_contract
+from bscode_radar.expiry import expired_ids
+from bscode_radar.results import Adjustments
 
 NS = uuid.uuid5(uuid.NAMESPACE_DNS, "bscode-trend-radar")
 
@@ -103,15 +105,24 @@ def _load_week(warehouse_path: Path, week: str) -> tuple[list[dict], list[dict]]
     return cands, evid
 
 
-def _is_suppressed(conn: sqlite3.Connection, c: dict, prev_weeks: list[str]) -> bool:
+def _is_suppressed(
+    conn: sqlite3.Connection,
+    c: dict,
+    prev_weeks: list[str],
+    expired: set[str] | None = None,
+) -> bool:
     ids = [idea_id(c["content_line"], c["language"], c["topic_key"], w) for w in prev_weeks]
+    if not ids:
+        return False
+    if expired is None:
+        expired = expired_ids(conn)
     id_marks = ",".join("?" * len(ids))
     status_marks = ",".join("?" * len(_LOCKED_STATUSES))
-    row = conn.execute(
-        f"SELECT 1 FROM ideas WHERE id IN ({id_marks}) AND status IN ({status_marks}) LIMIT 1",
+    rows = conn.execute(
+        f"SELECT id, status FROM ideas WHERE id IN ({id_marks}) AND status IN ({status_marks})",
         [*ids, *_LOCKED_STATUSES],
-    ).fetchone()
-    return row is not None
+    ).fetchall()
+    return any(r["status"] != "discarded" or r["id"] not in expired for r in rows)
 
 
 def _is_locked(conn: sqlite3.Connection, iid: str) -> bool:
@@ -128,7 +139,10 @@ def _upsert(conn: sqlite3.Connection, c: dict, evid_rows: list[dict], iid: str, 
     existing = conn.execute("SELECT status FROM ideas WHERE id = ?", [iid]).fetchone()
     if existing is not None and existing["status"] != "new":
         return "locked"
-    evidence = json.dumps(build_evidence(evid_rows, c), ensure_ascii=False)
+    evidence_items = build_evidence(evid_rows, c)
+    if "results_evidence" in c:
+        evidence_items.append(c["results_evidence"])
+    evidence = json.dumps(evidence_items, ensure_ascii=False)
     keywords = json.dumps(list(c["keywords"] or []), ensure_ascii=False)
     hint = title_hint(c["content_line"], c["language"], c["topic_key"])
     if existing is None:
@@ -163,6 +177,7 @@ def export_ideas(
     now: datetime,
     per_bucket: int = 10,
     suppress_weeks: int = 8,
+    adjustments: Adjustments | None = None,
 ) -> ExportResult:
     now_utc = now.astimezone(UTC)
     today = now_utc.date()
@@ -179,9 +194,10 @@ def export_ideas(
     conn = connect_contract(contract_db)
     try:
         conn.execute("BEGIN IMMEDIATE")
+        expired = expired_ids(conn)
         buckets: dict[tuple[str, str], list[dict]] = {}
         for c in cands:
-            if _is_suppressed(conn, c, prev_weeks):
+            if _is_suppressed(conn, c, prev_weeks, expired):
                 result.suppressed += 1
             else:
                 buckets.setdefault((c["content_line"], c["language"]), []).append(c)
@@ -191,6 +207,15 @@ def export_ideas(
             for c in bucket:
                 c["id"] = idea_id(line, language, c["topic_key"], week)
                 c["locked"] = _is_locked(conn, c["id"])
+                if adjustments is not None and (
+                    pts := adjustments.points.get((line, c["platform"]))
+                ):
+                    c["score"] = round(min(100.0, max(0.0, c["score"] + pts)), 4)
+                    c["results_evidence"] = {
+                        "type": "results",
+                        "points": pts,
+                        "shorts": adjustments.shorts,
+                    }
             # ideas already in use go first, so that their twins are the ones left out
             bucket.sort(key=lambda c: (not c["locked"], -c["score"], c["topic_key"]))
             taken: list[set[str]] = []

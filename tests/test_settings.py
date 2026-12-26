@@ -13,6 +13,7 @@ def test_defaults_derive_from_bscode_dir(tmp_path: Path, monkeypatch):
     s = load_settings({"BSCODE_DATA_DIR": str(tmp_path)})
     assert s.radar_data_dir == tmp_path / "radar"
     assert s.contract_db == tmp_path / "bscode.db"
+    assert s.studio_db == tmp_path / "studio.db"
     assert s.warehouse_path == tmp_path / "radar" / "warehouse.duckdb"
     assert s.ledger_path == tmp_path / "radar" / "ledgers" / "ledger.db"
     assert s.vidiq_plan_path == tmp_path / "radar" / "vidiq_plan.json"

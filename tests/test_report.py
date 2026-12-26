@@ -155,3 +155,18 @@ def test_html_shows_score_meters(settings, ledger):
     assert 'style="--v:0.50"' in html  # velocity component as a meter
     assert 'style="--v:0.772"' in html  # score / 100 as the main bar
     assert "<details" in html
+
+
+def test_report_results_footer_visibility(settings, ledger, monkeypatch):
+    from bscode_radar import report as report_mod
+    from bscode_radar.results import Adjustments
+
+    md_path, html_path = render_report(settings, ledger, NOW)
+    assert "Ajuste por resultados publicados" not in md_path.read_text(encoding="utf-8")
+    assert "Ajuste por resultados publicados" not in html_path.read_text(encoding="utf-8")
+
+    monkeypatch.setattr(report_mod, "load_adjustments", lambda *a: Adjustments(shorts=20))
+    md_path, html_path = render_report(settings, ledger, NOW)
+    expected = "Ajuste por resultados publicados: 20 Shorts, máximo ±5 puntos."
+    assert expected in md_path.read_text(encoding="utf-8")
+    assert f'<p class="dk-wrap">{expected}</p>' in html_path.read_text(encoding="utf-8")

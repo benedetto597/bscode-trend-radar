@@ -140,10 +140,25 @@ def test_connector_error_exits_1_and_hides_details(calls, monkeypatch):
 
 
 def test_export_ideas_and_report_commands(calls):
-    assert runner.invoke(cli.app, ["export-ideas"]).exit_code == 0
+    res = runner.invoke(cli.app, ["export-ideas"])
+    assert res.exit_code == 0, res.output
+    assert "results: 0 published Shorts, 0 groups adjusted (small sample, max ±5 points)" in (
+        res.output
+    )
     assert runner.invoke(cli.app, ["report"]).exit_code == 0
     assert runner.invoke(cli.app, ["purge"]).exit_code == 0
     assert calls["log"] == ["export", "report", "purge"]
+
+
+def test_export_ideas_large_sample_omits_small_sample_note(calls, monkeypatch):
+    from bscode_radar.results import Adjustments
+
+    adj = Adjustments(shorts=25, points={("educacion", "tiktok"): 1.5})
+    monkeypatch.setattr(cli, "load_adjustments", lambda *a: adj)
+    res = runner.invoke(cli.app, ["export-ideas"])
+    assert res.exit_code == 0, res.output
+    assert "results: 25 published Shorts, 1 groups adjusted\n" in res.output
+    assert "small sample" not in res.output
 
 
 def test_now_is_tz_aware(calls, monkeypatch):

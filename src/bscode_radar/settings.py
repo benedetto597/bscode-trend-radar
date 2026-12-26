@@ -33,6 +33,10 @@ class Settings:
         return self.bscode_data_dir / "bscode.db"
 
     @property
+    def studio_db(self) -> Path:
+        return self.bscode_data_dir / "studio.db"
+
+    @property
     def bronze_dir(self) -> Path:
         return self.radar_data_dir / "bronze"
 
@@ -80,6 +84,10 @@ class Settings:
     @property
     def vidiq_plan_path(self) -> Path:
         return self.radar_data_dir / "vidiq_plan.json"
+
+    @property
+    def expiry_flag_path(self) -> Path:
+        return self.radar_data_dir / "expiry.enabled"
 
 
 def _gh_auth_token() -> str | None:

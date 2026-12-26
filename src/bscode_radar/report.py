@@ -14,6 +14,7 @@ from jinja2 import Environment, PackageLoader
 from bscode_radar.contract import connect_contract
 from bscode_radar.export import iso_week
 from bscode_radar.ledger import Ledger
+from bscode_radar.results import load_adjustments
 from bscode_radar.settings import Settings
 
 LINES: tuple[tuple[str, str], ...] = (
@@ -174,6 +175,7 @@ def render_report(
     week = iso_week(now.date())
     last_data, silent = _last_data(settings, week)
     ideas = _week_ideas(settings, week)
+    adjustments = load_adjustments(settings.studio_db, settings.contract_db, now)
     context = {
         "week": week,
         "generated_at": now.isoformat(timespec="seconds"),
@@ -184,6 +186,7 @@ def render_report(
         "yt_cap": settings.youtube_daily_unit_cap,
         "last_data": last_data,
         "silent_sources": silent,
+        "adjustments": adjustments,
         "demo_banner": demo_banner,
         "kit_css": _kit_css(),
     }
