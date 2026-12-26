@@ -25,7 +25,7 @@ Detailed ledger (local, git-ignored): `.superpowers/sdd/2026-11-24-bscode-trend-
 | 14 docs/sources.md + README | ac236c8..732b2a0 | done (not published) |
 | 12b vidIQ batch + parsing | 128e787..b3448e9 | first real batch 30 credits (150→120); 28 ideas exported with GitHub/TikTok/Instagram/YouTube evidence |
 
-Test suite on 2026-12-25: `pytest -q` 279 passed; ruff clean.
+Test suite on 2026-12-26: `pytest -q` 297 passed; ruff clean.
 
 ## Pending — exact next step
 1. Around late January: re-measure lyrics and productos with the rotated vidIQ batches.
