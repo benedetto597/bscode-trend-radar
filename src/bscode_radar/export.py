@@ -12,6 +12,7 @@ import duckdb
 from bscode_radar.contract import connect_contract
 from bscode_radar.expiry import expired_ids
 from bscode_radar.results import Adjustments
+from bscode_radar.topic_filter import Filters, is_weak, normalize, normalize_topic, same_idea
 
 NS = uuid.uuid5(uuid.NAMESPACE_DNS, "bscode-trend-radar")
 
@@ -38,6 +39,7 @@ class ExportResult:
     updated: int = 0
     suppressed: int = 0
     repeated: int = 0
+    filtered: int = 0
     locked: int = 0
     removed_stale: int = 0
 
@@ -134,6 +136,73 @@ def _same_videos(a: set[str], b: set[str]) -> bool:
     return bool(a and b) and len(a & b) / len(a | b) >= SAME_VIDEOS
 
 
+def _created_week(raw: str | None) -> str | None:
+    if not raw:
+        return None
+    try:
+        created = datetime.fromisoformat(raw)
+    except ValueError:
+        return None
+    if created.tzinfo is None:
+        created = created.replace(tzinfo=UTC)
+    return iso_week(created.astimezone(UTC).date())
+
+
+def _topic_from_title(content_line: str, language: str, title: str | None) -> str:
+    if not title:
+        return ""
+    template = _TITLES.get((content_line, language))
+    if template is not None:
+        prefix, suffix = template.split("{topic}")
+        if (
+            title.startswith(prefix)
+            and title.endswith(suffix)
+            and len(title) >= len(prefix) + len(suffix)
+        ):
+            end = len(title) - len(suffix) if suffix else len(title)
+            title = title[len(prefix) : end]
+    return normalize(title)
+
+
+def _evidence_urls(raw: str | None) -> frozenset[str]:
+    if not raw:
+        return frozenset()
+    try:
+        items = json.loads(raw)
+    except (TypeError, ValueError):
+        return frozenset()
+    if not isinstance(items, list):
+        return frozenset()
+    return frozenset(
+        el["url"]
+        for el in items
+        if isinstance(el, dict) and el.get("type") == "url" and isinstance(el.get("url"), str)
+    )
+
+
+def _load_live_ideas(
+    conn: sqlite3.Connection,
+    live_weeks: set[str],
+    expired: set[str],
+) -> dict[tuple[str, str], list[tuple[str, frozenset[str]]]]:
+    rows = conn.execute(
+        "SELECT id, content_line, language, title_hint, evidence, created_at, status FROM ideas"
+    ).fetchall()
+    live: dict[tuple[str, str], list[tuple[str, frozenset[str]]]] = {}
+    for row in rows:
+        if row["id"] in expired:
+            continue
+        if row["status"] != "new" and _created_week(row["created_at"]) not in live_weeks:
+            continue
+        key = (row["content_line"], row["language"])
+        idea = (
+            _topic_from_title(row["content_line"], row["language"], row["title_hint"]),
+            _evidence_urls(row["evidence"]),
+        )
+        live.setdefault(key, []).append(idea)
+    return live
+
+
 def _upsert(conn: sqlite3.Connection, c: dict, evid_rows: list[dict], iid: str, created_at: str):
     """Insert a new idea or refresh a `new` one. Returns 'inserted'/'updated'/'locked'."""
     existing = conn.execute("SELECT status FROM ideas WHERE id = ?", [iid]).fetchone()
@@ -178,6 +247,7 @@ def export_ideas(
     per_bucket: int = 10,
     suppress_weeks: int = 8,
     adjustments: Adjustments | None = None,
+    filters: Filters | None = None,
 ) -> ExportResult:
     now_utc = now.astimezone(UTC)
     today = now_utc.date()
@@ -195,6 +265,12 @@ def export_ideas(
     try:
         conn.execute("BEGIN IMMEDIATE")
         expired = expired_ids(conn)
+        existing_ids: set[str] = set()
+        live_by_bucket: dict[tuple[str, str], list[tuple[str, frozenset[str]]]] = {}
+        if filters is not None:
+            existing_ids = {row[0] for row in conn.execute("SELECT id FROM ideas").fetchall()}
+            live_by_bucket = _load_live_ideas(conn, {week, *prev_weeks}, expired)
+
         buckets: dict[tuple[str, str], list[dict]] = {}
         for c in cands:
             if _is_suppressed(conn, c, prev_weeks, expired):
@@ -218,16 +294,27 @@ def export_ideas(
                     }
             # ideas already in use go first, so that their twins are the ones left out
             bucket.sort(key=lambda c: (not c["locked"], -c["score"], c["topic_key"]))
-            taken: list[set[str]] = []
+            taken: list[tuple[str, set[str]]] = []
+            live = live_by_bucket.get((line, language), [])
             for c in bucket:
                 if len(taken) == per_bucket:
                     break
                 evidence = evid_by_key.get((line, language, c["topic_key"]), [])
                 urls = {e["url"] for e in evidence}
-                if not c["locked"] and any(_same_videos(urls, t) for t in taken):
+                idea = (normalize_topic(c["topic_key"]), urls)
+                if filters is not None and c["id"] not in existing_ids:
+                    if is_weak(line, c["topic_key"], filters):
+                        result.filtered += 1
+                        continue
+                    if any(same_idea(line, idea, t, filters, SAME_VIDEOS) for t in taken) or any(
+                        same_idea(line, idea, prev, filters, SAME_VIDEOS) for prev in live
+                    ):
+                        result.repeated += 1
+                        continue
+                elif not c["locked"] and any(_same_videos(urls, t_urls) for _, t_urls in taken):
                     result.repeated += 1
                     continue
-                taken.append(urls)
+                taken.append(idea)
                 kept_ids.add(c["id"])
                 outcome = _upsert(conn, c, evidence, c["id"], created_at)
                 setattr(result, outcome, getattr(result, outcome) + 1)

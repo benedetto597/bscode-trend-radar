@@ -29,6 +29,7 @@ from bscode_radar.sources.vidiq import (
     write_plan,
 )
 from bscode_radar.sources.youtube import YouTubeClient, ingest_youtube
+from bscode_radar.topic_filter import load_filters
 from bscode_radar.warehouse import run_dbt
 
 log = logging.getLogger(__name__)
@@ -144,14 +145,21 @@ def _transform(settings: Settings) -> bool:
 def _export(settings: Settings, now: datetime) -> bool:
     try:
         adj = load_adjustments(settings.studio_db, settings.contract_db, now)
-        res = export_ideas(settings.warehouse_path, settings.contract_db, now, adjustments=adj)
+        filters = load_filters()
+        res = export_ideas(
+            settings.warehouse_path,
+            settings.contract_db,
+            now,
+            adjustments=adj,
+            filters=filters,
+        )
     except Exception as exc:
         _fail("export-ideas", exc)
         return False
     typer.echo(
         f"export-ideas: {res.inserted} inserted, {res.updated} updated, "
-        f"{res.suppressed} suppressed, {res.repeated} repeated, {res.locked} locked, "
-        f"{res.removed_stale} removed"
+        f"{res.suppressed} suppressed, {res.repeated} repeated, {res.filtered} filtered, "
+        f"{res.locked} locked, {res.removed_stale} removed"
     )
     note = f" (small sample, max ±{int(MAX_POINTS)} points)" if adj.small_sample else ""
     typer.echo(f"results: {adj.shorts} published Shorts, {len(adj.points)} groups adjusted{note}")
