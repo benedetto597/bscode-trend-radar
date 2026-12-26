@@ -28,9 +28,11 @@ Detailed ledger (local, git-ignored): `.superpowers/sdd/2026-11-24-bscode-trend-
 Test suite on 2026-12-25: `pytest -q` 279 passed; ruff clean.
 
 ## Pending — exact next step
-1. First expiry on real data (needs Edgar's OK): `radar expire` shows the count, `radar expire --apply` expires and turns the daily expiry on. `new` ideas past 30 days: 0 on 12-25, 8 on 12-30, 45 on 01-06, all 181 by 01-26 if nobody touches them.
-2. Idea triage: a shortlist and a suggested discard group were handed to Edgar (kept outside the repo). Changing idea status needs his OK.
-3. Around late January: re-measure lyrics and productos with the rotated vidIQ batches.
+1. Around late January: re-measure lyrics and productos with the rotated vidIQ batches.
+
+Decided on 2026-12-25:
+- Daily expiry is on (first apply: 0 ideas; `new` ideas past 30 days: 8 on 12-30, 45 on 01-06, all 181 by 01-26 if nobody touches them). `radar expire --off` stops it, `radar expire --undo` restores. Copy of the DB: `bscode.db.bak-2026-12-25-caducidad`.
+- The suggested discard group (83 ideas) was not approved: no idea status was changed.
 
 ## Done 2026-12-25 (audit)
 - GitHub warnings name the failing repo or query. The recurring 404s were `NinjaStation/phonebox-pro` and `flint63-code/gitdesk-windows` (both gone from GitHub); none since 12-17.
@@ -42,6 +44,7 @@ Test suite on 2026-12-25: `pytest -q` 279 passed; ruff clean.
 
 ## Open decisions / actions for Edgar
 - Ideas pile up mainly because the radar exports up to 80 a week over four lines while Studio only picks `educacion` on its own. Lower `per_bucket` (10) for the other lines?
+- Keep weak topics out of the export (proposed, not implemented): `repos` ideas must be an `owner/name` repo; a stop list of generic topics; one idea per song or artist per line and language.
 - Optional: review `config/seeds.yaml` and `transform/seeds/line_keywords.csv`.
 - Phases 3–5 have no plan yet. Phase 3 needs the Instagram and TikTok BSCode accounts and Meta App Review.
 
